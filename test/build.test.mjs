@@ -231,6 +231,34 @@ test('a game whose repo has no schema 2 progress.json on main is left out of the
   }
 });
 
+test('a game whose repo has a README but no schema 2 progress.json on main keeps its page, its list row and its README anchor forward', async () => {
+  const { mkdir, mkdtemp, rm } = await import('node:fs/promises');
+  const real = JSON.parse(await readFile(join(ROOT, 'site.json'), 'utf8'));
+  const fetchSource = async (url) => {
+    const [, repo, path] = /githubusercontent\.com\/(.+?\/.+?)\/main\/(.+)$/.exec(url);
+    if (path === 'progress.json') throw Object.assign(new Error(`${url}: HTTP 404`), { status: 404 });
+    const game = real.games.find((g) => g.repo === repo);
+    return `| ${game.default} (NUS-NXXE-9, North America). SHA256 \`x\` |\n|---|\n| <pre><code>code      [█░░░]  50.00%  1 of 2</code></pre> |\n`;
+  };
+  await mkdir(join(ROOT, 'dist'), { recursive: true });
+  const outDir = await mkdtemp(join(ROOT, 'dist', 'test-'));
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    await (await import('../build/build.mjs')).build({ outDir, fetchSource });
+    const list = await readFile(join(outDir, 'attic/cake-unbake/index.html'), 'utf8');
+    for (const game of real.games) {
+      const html = await readFile(join(outDir, `attic/cake-unbake/${game.id}/index.html`), 'utf8');
+      assert.ok(html.includes(`data-repo="${game.repo}"`), game.id);
+      assert.ok(list.includes(`<li><a href="/attic/cake-unbake/${game.id}/"><strong>nus-nxxe-9</strong></a></li>`), game.id);
+      assert.ok(list.includes(`"${game.repo.split('/').pop().toLowerCase()}":"/attic/cake-unbake/${game.id}/"`), game.id);
+    }
+  } finally {
+    console.warn = warn;
+    await rm(outDir, { recursive: true, force: true });
+  }
+});
+
 test('index labels are kebab case and the index nests one level, plus the pages of the section you are in', () => {
   assert.equal(kebab('cake unbake'), 'cake-unbake');
   assert.equal(kebab('NUS-NRWE-1'), 'nus-nrwe-1');
