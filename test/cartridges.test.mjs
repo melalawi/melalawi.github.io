@@ -24,17 +24,24 @@ test('mismatches is empty when progress and README agree and names each disagree
   assert.deepEqual(mismatches('de', cart, undefined), ['de: README has no entry']);
 });
 
-test('cartridgeId returns the default version ID, throws when a total disagrees and returns null (skipped) when schema 2 progress.json is missing', async () => {
+test('cartridgeId returns the default version ID, throws when a total disagrees, falls back to the README ID when schema 2 progress.json is missing and returns null (skipped) when the README names no cartridge either', async () => {
   const game = { repo: 'Org/g', versions: ['us'], default: 'us' };
   const files = (progress, schema = 2) => async (url) => (url.split('/main/')[1] === 'progress.json' ? JSON.stringify({ schema, carts: [progress] }) : readme);
   assert.equal(await cartridgeId(game, files(cart)), 'NUS-NXXE-1');
   await assert.rejects(cartridgeId(game, files({ ...cart, code: { matched: 999, total: 2000 } })), /Org\/g totals disagree:\nus matched bytes/);
   const warn = console.warn;
-  console.warn = () => {};
+  const warnings = [];
+  console.warn = (m) => warnings.push(m);
   try {
-    assert.equal(await cartridgeId(game, files(cart, 1)), null);
-    const missing = async (url) => { throw Object.assign(new Error(`${url}: HTTP 404`), { status: 404 }); };
-    assert.equal(await cartridgeId(game, missing), null);
+    const gone = (status) => async (url) => { throw Object.assign(new Error(`${url}: HTTP ${status}`), { status }); };
+    const readmeOnly = (text) => async (url) => (url.split('/main/')[1] === 'progress.json' ? gone(404)(url) : text);
+    assert.equal(await cartridgeId(game, files(cart, 1)), 'NUS-NXXE-1');
+    assert.equal(await cartridgeId(game, readmeOnly(readme)), 'NUS-NXXE-1');
+    assert.match(warnings.at(-1), /Org\/g: no schema 2 progress\.json on main, page built without numbers/);
+    assert.equal(await cartridgeId(game, readmeOnly('no tables here')), null);
+    assert.equal(await cartridgeId({ ...game, default: 'eu' }, readmeOnly(readme)), null);
+    assert.equal(await cartridgeId(game, gone(404)), null);
+    assert.match(warnings.at(-1), /skipping Org\/g/);
   } finally {
     console.warn = warn;
   }

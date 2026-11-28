@@ -37,16 +37,22 @@ export function mismatches(version, cart, readme) {
 }
 
 // The cartridge ID of the game's default version after every listed version's totals agree; throws on any mismatch.
-// A game whose repo has no schema 2 progress.json on main has no data yet: null, so the page leaves it out.
+// A game whose repo has no schema 2 progress.json on main keeps its page, named by the cartridge ID its README gives:
+// the READMEs link to that page, and it reads its numbers live, so it fills in once the repo publishes them again.
+// Only a game whose README names no cartridge for the default version either is left out (null).
 export async function cartridgeId(game, fetchText) {
   const get = (path) => fetchText(rawUrl(game.repo, path));
-  const progress = await get('progress.json').then(JSON.parse, (error) => {
+  const missing = (error) => {
     if (error.status === 404) return null;
     throw error;
-  });
+  };
+  const progress = await get('progress.json').then(JSON.parse, missing);
   if (!progress || progress.schema !== 2) {
-    console.warn(`skipping ${game.repo}: no schema 2 progress.json on main`);
-    return null;
+    const entry = parseReadme((await get('README.md').catch(missing)) || '').get(game.default);
+    console.warn(entry
+      ? `${game.repo}: no schema 2 progress.json on main, page built without numbers`
+      : `skipping ${game.repo}: no schema 2 progress.json on main`);
+    return entry ? entry.id : null;
   }
   const readme = parseReadme(await get('README.md'));
   const problems = game.versions.flatMap((version) => {
