@@ -9,7 +9,7 @@
 // the neighbouring functions, shows what the function does and its C, and
 // links its source line on GitHub. A tap between slices or on a row's offset
 // picks the nearest slice in the nearest row, so the thinnest functions are reachable on a phone.
-import { anchorId, versionFromHash, breakdownHtml, detailHtml, figureInner, functionLines, partRows, mapUrl, parseMap, parseProgress, rawUrl, sourceUrl, sourceUrls, specHtml, tabsHtml } from './cake.js';
+import { anchorId, versionFromHash, breakdownHtml, detailHtml, figureInner, flatProgress, functionLines, partRows, mapUrl, parseMap, parseProgress, rawUrl, sourceUrl, sourceUrls, specHtml, tabsHtml } from './cake.js';
 
 const steppers = new Map();
 const fnDialog = document.getElementById('fn');
@@ -79,7 +79,7 @@ async function numbers(section) {
   const box = section.querySelector('.numbers');
   const end = await source(`cake:${repo}:progress`, () => fetched(sourceUrls(repo).progress), (text) => {
     const document_ = JSON.parse(text);
-    const carts = parseProgress(document_, versions);
+    const carts = parseProgress(flatProgress(document_), versions);
     docs.set(section, { carts });
     render(section);
   });

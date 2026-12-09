@@ -12,6 +12,7 @@
 //                   percent: fuzzy percent 0..100. Blobs in state `observed` are
 //                   not drawn, their bytes are unknown. Anything but schema 2 is rejected.
 //   <path>          the C file at main; a function's source is its text from `line` to its closing brace
+//   a cart may nest its parts under `partition` (the unbake report form): flatProgress turns it into the flat cart
 
 export const BYTES_PER_ROW = 16384;
 const SEPARATED = 0.006;
@@ -22,6 +23,21 @@ export function rawUrl(repo, path) {
 
 export function sourceUrls(repo) {
   return { progress: rawUrl(repo, 'progress.json') };
+}
+
+// A cart that nests its parts under `partition` (partition.{header, code, data, blob} with `bytes`, and `matched` or
+// `decoded`, as `unbake report` writes it) as the flat cart. A flat cart stays as it is.
+export function flatCart(cart) {
+  const part = cart && cart.partition;
+  if (!part || typeof part !== 'object') return cart;
+  const sized = (row) => (row && typeof row === 'object' ? { matched: row.matched, total: row.bytes } : row);
+  const blob = part.blob && typeof part.blob === 'object' ? { decoded: part.blob.decoded, total: part.blob.bytes } : undefined;
+  return { id: cart.id, version: cart.version, rom_size: cart.rom_size, functions: cart.functions, code: sized(part.code), data: sized(part.data), blobs: blob, header: part.header };
+}
+
+// A progress document with every cart flat, for parseProgress and the totals check.
+export function flatProgress(progress) {
+  return progress && Array.isArray(progress.carts) ? { ...progress, carts: progress.carts.map(flatCart) } : progress;
 }
 
 export function escapeHtml(value) {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { anchorId, versionFromHash, state, detailHtml, figureInner, functionLines, highlightC, legend, sourceUrl, mapData, mapHtml, parseMap, parseProgress, sourceUrls, specRows, specHtml, tabsHtml, breakdownHtml, headerRows, partRows, mapUrl, percentOf } from '../assets/js/cake.js';
-import { maps, mapTwo, progress, progressTwo } from './fixtures.mjs';
+import { flatProgress, anchorId, versionFromHash, state, detailHtml, figureInner, functionLines, highlightC, legend, sourceUrl, mapData, mapHtml, parseMap, parseProgress, sourceUrls, specRows, specHtml, tabsHtml, breakdownHtml, headerRows, partRows, mapUrl, percentOf } from '../assets/js/cake.js';
+import { maps, mapTwo, nest, progress, progressTwo } from './fixtures.mjs';
 
 const layerBytes = (model, kind) => model.rows.flatMap((r) => r.slices)
   .filter((s) => (kind === 'unknown' ? s.f < 0 : s.f >= 0 && model.items[s.f].kind === kind))
@@ -205,4 +205,20 @@ test('a part of the bar opens one fact per row: size, share of the ROM, and how 
   const rows = partRows(us, 'blobs');
   assert.deepEqual(rows.map(([k]) => k), ['size', 'share of rom', 'decoded', 'decoded share']);
   assert.ok(rows.every(([, v]) => !/·|,\s[a-z]/.test(v)));
+});
+
+test('flatProgress turns a cart in the unbake form into the flat cart and leaves a flat cart as it is', () => {
+  const nested = { schema: 2, carts: progress.carts.map(nest) };
+  assert.deepEqual(flatProgress(nested).carts.map(({ id, version, rom_size: size, code, data, blobs, header, functions }) => ({ id, version, rom_size: size, code, data, blobs, header, functions })), progress.carts);
+  assert.deepEqual(parseProgress(flatProgress(nested), ['us', 'eu']), parseProgress(progress, ['us', 'eu']));
+  assert.equal(flatProgress(progress).carts[1], progress.carts[1]);
+});
+
+test('a nested cart is checked as the flat cart is', () => {
+  const cart = nest(progress.carts[1]);
+  const read = (partition) => parseProgress(flatProgress({ schema: 2, carts: [{ ...cart, partition }] }), ['us']);
+  assert.throws(() => read({ ...cart.partition, code: undefined }), /code is missing/);
+  assert.throws(() => read({ ...cart.partition, blob: { bytes: 1, decoded: 2 } }), /decoded is over total/);
+  assert.throws(() => read({ ...cart.partition, header: undefined }), /header is malformed/);
+  assert.throws(() => read({ ...cart.partition, code: { bytes: 2 ** 20, matched: 1 } }), /parts are over rom_size/);
 });
