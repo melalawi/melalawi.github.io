@@ -33,13 +33,14 @@
       "default": "us"
     },
     {
-      "id": "ts1",
-      "repo": "AbuN64/TimeSplittersDecomp",
+      "id": "slus-20090",
+      "repo": "AbuPS2/TimeSplittersDecomp",
       "wiki": "https://en.wikipedia.org/wiki/TimeSplitters_(video_game)",
       "versions": [
         "us"
       ],
-      "default": "us"
+      "default": "us",
+      "cartridge": "SLUS-20090"
     }
   ],
   "resume": {
