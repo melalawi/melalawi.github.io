@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { flatProgress, anchorId, versionFromHash, state, detailHtml, figureInner, functionLines, highlightC, legend, sourceUrl, mapData, mapHtml, parseMap, parseProgress, sourceUrls, specRows, specHtml, tabsHtml, breakdownHtml, headerRows, partRows, mapUrl, percentOf } from '../assets/js/cake.js';
-import { maps, mapTwo, nest, progress, progressTwo } from './fixtures.mjs';
+import { maps, mapTwo, nest, progress, progressDisc, progressTwo } from './fixtures.mjs';
 
 const layerBytes = (model, kind) => model.rows.flatMap((r) => r.slices)
   .filter((s) => (kind === 'unknown' ? s.f < 0 : s.f >= 0 && model.items[s.f].kind === kind))
@@ -221,4 +221,32 @@ test('a nested cart is checked as the flat cart is', () => {
   assert.throws(() => read({ ...cart.partition, blob: { bytes: 1, decoded: 2 } }), /decoded is over total/);
   assert.throws(() => read({ ...cart.partition, header: undefined }), /header is malformed/);
   assert.throws(() => read({ ...cart.partition, code: { bytes: 2 ** 20, matched: 1 } }), /parts are over rom_size/);
+});
+
+test('a disc cart validates its ELF header and shows its fields as rows, with no cartridge fields', () => {
+  const [disc] = parseProgress(progressDisc, ['us']);
+  assert.equal(disc.id, 'SLUS-20090');
+  assert.deepEqual(disc.header, progressDisc.carts[0].header);
+  assert.deepEqual(headerRows(disc.header), [
+    ['size', '1,024 bytes'], ['internal name', 'TIMESPLITTERS'], ['game id', 'SLUS-20090'], ['country', 'North America'], ['release', '2.00'],
+    ['entry point', '0x00100008'], ['sections', '40'], ['segments', '3'],
+  ]);
+  assert.deepEqual(partRows(disc, 'header'), headerRows(disc.header));
+  assert.deepEqual(specRows(disc)[0], ['rom', '1,134 / 2,606,981 bytes', 0]);
+  const cart = progressDisc.carts[0];
+  const bad = (change) => parseProgress({ ...progressDisc, carts: [{ ...cart, ...change }] }, ['us']);
+  assert.throws(() => bad({ kind: 'tape' }), /kind is unknown/);
+  assert.throws(() => bad({ header: { ...cart.header, kind: undefined } }), /header is malformed/);
+  assert.throws(() => bad({ header: { ...cart.header, sections: '40' } }), /sections is not a count/);
+  assert.throws(() => bad({ header: { ...cart.header, segments: -1 } }), /segments is not a count/);
+  assert.throws(() => bad({ header: { ...cart.header, entry_point: 2 ** 32 } }), /entry_point is not 32 bits/);
+  assert.throws(() => bad({ header: { ...cart.header, name: 7 } }), /name is not text/);
+  assert.throws(() => bad({ rom_size: 3000 }), /parts are over rom_size/);
+  assert.throws(() => bad({ header: progress.carts[0].header }), /header is malformed/);
+});
+
+test('a cart with no kind is still an N64 cartridge and its header rows are unchanged', () => {
+  const [us] = parseProgress(progress, ['us']);
+  assert.equal(us.kind, undefined);
+  assert.equal(headerRows(us.header).length, 14);
 });
