@@ -53,3 +53,14 @@ test('parseReadme reads a bar that carries the fuzzy reach after its percent', (
   const fuzzy = readme.replace('50.00%  1,000 of 2,000', '50.00% (~75.00%)  1,000 of 2,000');
   assert.deepEqual(parseReadme(fuzzy).get('us').code, [1000, 2000]);
 });
+
+test('cartridgeId reads a cart in the unbake form and compares its code bytes and functions with the README', async () => {
+  const game = { repo: 'Org/g', versions: ['us'], default: 'us' };
+  const nested = (code) => ({
+    id: 'NUS-NXXE-1', version: 'us', rom_size: 65536, functions: { matched: 2, total: 4 },
+    partition: { code, data: { bytes: 0, matched: 0 }, blob: { bytes: 0, decoded: 0 }, linker_fill: { bytes: 0 }, unknown: { bytes: 0 } },
+  });
+  const files = (one) => async (url) => (url.split('/main/')[1] === 'progress.json' ? JSON.stringify({ schema: 2, carts: [one] }) : readme);
+  assert.equal(await cartridgeId(game, files(nested({ bytes: 2000, matched: 1000 }))), 'NUS-NXXE-1');
+  await assert.rejects(cartridgeId(game, files(nested({ bytes: 2000, matched: 999 }))), /Org\/g totals disagree:\nus matched bytes/);
+});

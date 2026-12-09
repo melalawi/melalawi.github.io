@@ -76,3 +76,16 @@ export const mapTwo = {
   blobs: [],
   spans: { data: [[0x1200, 0x1240]], platform: [[0, 0x1000]] },
 };
+
+// A cart in the unbake form (`unbake report`): the parts nested under `partition`, each with its `bytes`.
+export const nest = ({ id, version, rom_size: romSize, code, data, blobs, header: head, functions }) => ({
+  id, version, rom_size: romSize, functions,
+  partition: {
+    header: head,
+    code: { bytes: code.total, matched: code.matched },
+    data: { bytes: data.total, matched: data.matched },
+    blob: { bytes: blobs.total, decoded: blobs.decoded, states: {} },
+    linker_fill: { bytes: 0 },
+    unknown: { bytes: romSize - head.bytes - code.total - data.total - blobs.total },
+  },
+});

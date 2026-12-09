@@ -3,7 +3,7 @@
 //   README.md                     per version: "| <v> (<cartridge ID>, ...) |" over its ROM tree: "├ code" and "functions" bars
 // A cartridge ID is taken from progress.json and must equal the README's. Every total the page shows must equal
 // the README's, or the build fails and names each mismatch.
-import { rawUrl } from '../assets/js/cake.js';
+import { flatCart, rawUrl } from '../assets/js/cake.js';
 
 const count = (text) => Number(text.replace(/,/g, ''));
 
@@ -55,12 +55,13 @@ export async function cartridgeId(game, fetchText) {
     return entry ? entry.id : null;
   }
   const readme = parseReadme(await get('README.md'));
+  const carts = progress.carts.map(flatCart);
   const problems = game.versions.flatMap((version) => {
-    const cart = progress.carts.find((c) => c.version === version);
+    const cart = carts.find((c) => c.version === version);
     return cart ? mismatches(version, cart, readme.get(version)) : [`${version}: progress.json has no cart`];
   });
   if (problems.length) throw new Error(`${game.repo} totals disagree:\n${problems.join('\n')}`);
-  return progress.carts.find((c) => c.version === game.default).id;
+  return carts.find((c) => c.version === game.default).id;
 }
 
 export async function fetchText(url) {
