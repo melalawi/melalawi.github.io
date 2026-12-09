@@ -89,3 +89,16 @@ export const nest = ({ id, version, rom_size: romSize, code, data, blobs, header
     unknown: { bytes: romSize - head.bytes - code.total - data.total - blobs.total },
   },
 });
+
+// A disc: the program (ELF) of SLUS-20090 as the one cart, header fields of an ELF and no pi, crc or clock rate.
+export const progressDisc = {
+  schema: 2,
+  carts: [
+    {
+      id: 'SLUS-20090', version: 'us', kind: 'disc', rom_size: 2606981,
+      code: { matched: 100, total: 1000 }, data: { matched: 10, total: 500 }, functions: { matched: 2, total: 20 },
+      blobs: { decoded: 0, total: 2000 },
+      header: { kind: 'elf', bytes: 1024, entry_point: 0x100008, name: 'TIMESPLITTERS', game_id: 'SLUS-20090', country: 'North America', release: '2.00', sections: 40, segments: 3 },
+    },
+  ],
+};

@@ -31,6 +31,15 @@
         "us"
       ],
       "default": "us"
+    },
+    {
+      "id": "ts1",
+      "repo": "AbuN64/TimeSplittersDecomp",
+      "wiki": "https://en.wikipedia.org/wiki/TimeSplitters_(video_game)",
+      "versions": [
+        "us"
+      ],
+      "default": "us"
     }
   ],
   "resume": {

@@ -64,3 +64,18 @@ test('cartridgeId reads a cart in the unbake form and compares its code bytes an
   assert.equal(await cartridgeId(game, files(nested({ bytes: 2000, matched: 1000 }))), 'NUS-NXXE-1');
   await assert.rejects(cartridgeId(game, files(nested({ bytes: 2000, matched: 999 }))), /Org\/g totals disagree:\nus matched bytes/);
 });
+
+const discReadme = `| us (SLUS-20090, North America). NTSC release. SHA256 \`abc\` |
+|---|
+| <pre><code>code      [█░░░]  10.00%  100 of 1,000</code><br><code>data      [█░░░]  2.00%  10 of 500</code><br><code>functions [█░░░]  10.00%  2 of 20</code><br><code>blobs     [░░░░]  0.00%  0 of 2,000</code></pre> |
+`;
+const disc = { id: 'SLUS-20090', version: 'us', functions: { matched: 2, total: 20 }, code: { matched: 100, total: 1000 } };
+
+test('a disc README row parses and its totals are checked like a cartridge', async () => {
+  assert.deepEqual([...parseReadme(discReadme)], [['us', { id: 'SLUS-20090', code: [100, 1000], functions: [2, 20] }]]);
+  assert.deepEqual(mismatches('us', disc, parseReadme(discReadme).get('us')), []);
+  assert.equal(mismatches('us', { ...disc, code: { matched: 99, total: 1000 } }, parseReadme(discReadme).get('us')).length, 1);
+  const game = { repo: 'Org/d', versions: ['us'], default: 'us' };
+  const files = async (url) => (url.split('/main/')[1] === 'progress.json' ? JSON.stringify({ schema: 2, carts: [{ ...disc, kind: 'disc' }] }) : discReadme);
+  assert.equal(await cartridgeId(game, files), 'SLUS-20090');
+});

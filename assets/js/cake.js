@@ -4,7 +4,8 @@
 //                     blobs:{decoded,total}, header:{bytes, pi:{release,page_size,pulse_width,latency}, clock_rate,
 //                     entry_point, release, crc1, crc2, name, game_id, country, version}, functions:{matched,total}}]}
 //                   The parts (header block, code, data, blobs) never add up to more than rom_size; what they leave is
-//                   simply not covered. `header` is the header block's byte count (cartridge header and boot code)
+//                   simply not covered. A disc cart has "kind":"disc" and header {kind:"elf", bytes, entry_point, name,
+//                   game_id, country, release, sections, segments}; its rom_size is the program's byte size. `header` is the header block's byte count (cartridge header and boot code)
 //                   and the parsed cartridge header fields, never bytes.
 //   docs/map-<version>.json   {schema:1, version, rom_size, fns:[[name, rom, size, percent, path, line]],
 //                   blobs:[[id, rom, size, state, type]], spans:{data:[[from,to]], platform:[[from,to]]}}
@@ -76,7 +77,8 @@ export function parseProgress(progress, versions) {
     const decoded = whole(blobs.decoded, 'blobs.decoded');
     const total = whole(blobs.total, 'blobs.total');
     const romSize = whole(cart.rom_size, 'rom_size');
-    const head = header(cart.header, cart.version);
+    if (cart.kind !== undefined && cart.kind !== 'disc') throw new TypeError(`progress.json: ${cart.version} kind is unknown`);
+    const head = cart.kind === 'disc' ? elfHeader(cart.header, cart.version) : header(cart.header, cart.version);
     if (decoded > total) throw new TypeError(`progress.json: ${cart.version} blobs decoded is over total`);
     if (code.total + data.total + total + head.bytes > romSize) throw new TypeError(`progress.json: ${cart.version} parts are over rom_size`);
     byVersion.set(cart.version, {
@@ -94,6 +96,29 @@ export function parseProgress(progress, versions) {
     if (!byVersion.has(version)) throw new Error(`progress.json has no cart for ${version}`);
     return byVersion.get(version);
   });
+}
+
+// The header fields of a disc's program (an ELF), checked the same way: no pi, crc or clock rate.
+function elfHeader(row, version) {
+  const what = `${version} header`;
+  if (!row || typeof row !== 'object' || row.kind !== 'elf') throw new TypeError(`progress.json: ${what} is malformed`);
+  const text = (value, field) => {
+    if (typeof value !== 'string') throw new TypeError(`progress.json: ${what}.${field} is not text`);
+    return value;
+  };
+  const entry = whole(row.entry_point, `${what}.entry_point`);
+  if (entry > 0xffffffff) throw new TypeError(`progress.json: ${what}.entry_point is not 32 bits`);
+  return {
+    kind: 'elf',
+    bytes: whole(row.bytes, `${what}.bytes`),
+    entry_point: entry,
+    name: text(row.name, 'name'),
+    game_id: text(row.game_id, 'game_id'),
+    country: text(row.country, 'country'),
+    release: text(row.release, 'release'),
+    sections: whole(row.sections, `${what}.sections`),
+    segments: whole(row.segments, `${what}.segments`),
+  };
 }
 
 // The header fields of a cart, checked: integers in range and strings, nothing else used.
@@ -218,6 +243,18 @@ const hex2 = (value) => hex(value, 2);
 
 // The parsed cartridge header fields of progress.json as dialog rows. Fields only: the page never sees header bytes.
 export function headerRows(header) {
+  if (header.kind === 'elf') {
+    return [
+      ['size', `${n(header.bytes)} bytes`],
+      ['internal name', header.name],
+      ['game id', header.game_id],
+      ['country', header.country],
+      ['release', header.release],
+      ['entry point', hex8(header.entry_point)],
+      ['sections', String(header.sections)],
+      ['segments', String(header.segments)],
+    ];
+  }
   const { pi } = header;
   return [
     ['size', `${n(header.bytes)} bytes`],
