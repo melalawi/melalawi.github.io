@@ -13,6 +13,7 @@
 //                   percent: fuzzy percent 0..100. Blobs in state `observed` are
 //                   not drawn, their bytes are unknown. Anything but schema 2 is rejected.
 //   <path>          the C file at main; a function's source is its text from `line` to its closing brace
+//   progress.json may also carry `docs`, the folder of the map files below (default `docs`, read by docsFolder)
 //   a cart may nest its parts under `partition` (the unbake report form): flatProgress turns it into the flat cart
 
 export const BYTES_PER_ROW = 16384;
@@ -274,9 +275,19 @@ export function headerRows(header) {
   ];
 }
 
-// The published map file of one version.
-export function mapUrl(repo, version) {
-  return rawUrl(repo, `docs/map-${version}.json`);
+// The folder a repo keeps its map files in: the `docs` field of its progress.json, `docs` where it has none. A folder is
+// a relative path of plain names, never one that climbs out of the repo.
+export function docsFolder(progress) {
+  const folder = progress && progress.docs !== undefined ? progress.docs : 'docs';
+  if (typeof folder !== 'string' || !/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(folder) || folder.split('/').includes('..')) {
+    throw new TypeError('progress.json: docs is not a folder of the repo');
+  }
+  return folder;
+}
+
+// The published map file of one version, in the repo's docs folder.
+export function mapUrl(repo, version, docs = 'docs') {
+  return rawUrl(repo, `${docs}/map-${version}.json`);
 }
 
 // What wins a byte several rows claim: code, data, platform, decoded blobs, identified blobs; then unknown.
