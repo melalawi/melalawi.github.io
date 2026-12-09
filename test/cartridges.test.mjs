@@ -79,3 +79,10 @@ test('a disc README row parses and its totals are checked like a cartridge', asy
   const files = async (url) => (url.split('/main/')[1] === 'progress.json' ? JSON.stringify({ schema: 2, carts: [{ ...disc, kind: 'disc' }] }) : discReadme);
   assert.equal(await cartridgeId(game, files), 'SLUS-20090');
 });
+
+test('a repo that cannot be read keeps its page under the cartridge site.json gives, and with none is left out', async () => {
+  const unread = async () => { throw Object.assign(new Error('404'), { status: 404 }); };
+  const game = { repo: 'Org/private', versions: ['us'], default: 'us' };
+  assert.equal(await cartridgeId({ ...game, cartridge: 'SLUS-20090' }, unread), 'SLUS-20090');
+  assert.equal(await cartridgeId(game, unread), null);
+});
