@@ -9,7 +9,7 @@
 // the neighbouring functions, shows what the function does and its C, and
 // links its source line on GitHub. A tap between slices or on a row's offset
 // picks the nearest slice in the nearest row, so the thinnest functions are reachable on a phone.
-import { anchorId, versionFromHash, breakdownHtml, detailHtml, figureInner, flatProgress, functionLines, partRows, mapUrl, parseMap, parseProgress, rawUrl, sourceUrl, sourceUrls, specHtml, tabsHtml } from './cake.js';
+import { anchorId, versionFromHash, breakdownHtml, detailHtml, figureInner, flatProgress, functionLines, partRows, docsFolder, mapUrl, parseMap, parseProgress, rawUrl, sourceUrl, sourceUrls, specHtml, tabsHtml } from './cake.js';
 
 const steppers = new Map();
 const fnDialog = document.getElementById('fn');
@@ -80,7 +80,7 @@ async function numbers(section) {
   const end = await source(`cake:${repo}:progress`, () => fetched(sourceUrls(repo).progress), (text) => {
     const document_ = JSON.parse(text);
     const carts = parseProgress(flatProgress(document_), versions);
-    docs.set(section, { carts });
+    docs.set(section, { carts, folder: docsFolder(document_) });
     render(section);
   });
   if (end === 'none') unavailable(box, repo);
@@ -165,10 +165,10 @@ function wire(section) {
 
 // The parsed map of each repo version, fetched once per visit; a failed fetch is forgotten so the next tab open retries.
 const models = new Map();
-const model = (repo, version) => {
+const model = (repo, version, folder) => {
   const key = `${repo} ${version}`;
   if (!models.has(key)) {
-    models.set(key, fetched(mapUrl(repo, version)).then((text) => parseMap(JSON.parse(text))));
+    models.set(key, fetched(mapUrl(repo, version, folder)).then((text) => parseMap(JSON.parse(text))));
     models.get(key).catch(() => models.delete(key));
   }
   return models.get(key);
@@ -181,7 +181,7 @@ async function draw(section) {
   if (section.dataset.drawn === version) return 'live';
   if (!models.has(`${repo} ${version}`)) figure.innerHTML = '<p class="status">loading…</p>';
   try {
-    const parsed = await model(repo, version);
+    const parsed = await model(repo, version, docs.get(section).folder);
     if (section.dataset.version !== version) return 'none';
     if (fnDialog && fnDialog.open && fnDialog.dataset.map === section.dataset.key) return 'live';
     figure.innerHTML = figureInner(parsed, repo);

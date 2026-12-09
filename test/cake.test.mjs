@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { flatProgress, anchorId, versionFromHash, state, detailHtml, figureInner, functionLines, highlightC, legend, sourceUrl, mapData, mapHtml, parseMap, parseProgress, sourceUrls, specRows, specHtml, tabsHtml, breakdownHtml, headerRows, partRows, mapUrl, percentOf } from '../assets/js/cake.js';
+import { flatProgress, docsFolder, anchorId, versionFromHash, state, detailHtml, figureInner, functionLines, highlightC, legend, sourceUrl, mapData, mapHtml, parseMap, parseProgress, sourceUrls, specRows, specHtml, tabsHtml, breakdownHtml, headerRows, partRows, mapUrl, percentOf } from '../assets/js/cake.js';
 import { maps, mapTwo, nest, progress, progressDisc, progressTwo } from './fixtures.mjs';
 
 const layerBytes = (model, kind) => model.rows.flatMap((r) => r.slices)
@@ -80,8 +80,19 @@ test('header rows are parsed fields in hex and words only, never bytes', () => {
   ]);
 });
 
+test('docsFolder reads the docs field of progress.json, defaults to docs and refuses a folder outside the repo', () => {
+  assert.equal(docsFolder({ ...progress, docs: 'Docs' }), 'Docs');
+  assert.equal(docsFolder({ ...progress, docs: 'site/maps' }), 'site/maps');
+  assert.equal(docsFolder({ schema: 2, carts: [] }), 'docs');
+  for (const bad of ['', '..', '../x', '/etc', 'a//b', 'a/../b', 'a b', 7, null]) {
+    assert.throws(() => docsFolder({ ...progress, docs: bad }), /docs is not a folder/);
+  }
+});
+
 test('every version map is its own file on main, and parseMap reads only a schema 1 map file', () => {
   assert.equal(mapUrl('Org/game-one', 'us-rev1'), 'https://raw.githubusercontent.com/Org/game-one/main/docs/map-us-rev1.json');
+  assert.equal(mapUrl('Org/game-one', 'us-rev1', 'Docs'), 'https://raw.githubusercontent.com/Org/game-one/main/Docs/map-us-rev1.json');
+  assert.equal(mapUrl('Org/game-one', 'us-rev1', docsFolder(progress)), 'https://raw.githubusercontent.com/Org/game-one/main/docs/map-us-rev1.json');
   assert.equal(parseMap(maps.eu).items.length, 2);
   assert.throws(() => parseMap({ ...maps.us, schema: undefined }), /not schema 1/);
   assert.throws(() => parseMap(undefined), /not schema 1/);
