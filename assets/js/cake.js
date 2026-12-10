@@ -170,6 +170,58 @@ export function specHtml(cart) {
   return `<dl class="spec">${rows}</dl>`;
 }
 
+// Standardized four-stage decompilation process: Map, Data, Blobs, Code.
+export const DECOMP_STAGES = [
+  { number: 1, id: 'map', name: 'Stage 1 Map', label: 'Map', goal: 'Function map to near 100% while decompiling as we go.' },
+  { number: 2, id: 'data', name: 'Stage 2 Data', label: 'Data', goal: 'Data alongside code until data hits 100%.' },
+  { number: 3, id: 'blobs', name: 'Stage 3 Blobs', label: 'Blobs', goal: 'Blobs alongside code until blobs hit 100%.' },
+  { number: 4, id: 'code', name: 'Stage 4 Code', label: 'Code', goal: 'Remaining code to 100%.' },
+];
+
+// Derive each stage's state (done, active, pending) and compact metric from a schema 2 cart.
+export function decompStages(cart) {
+  const mappedBytes = cart.header.bytes + cart.code.total + cart.data.total + cart.blobs.total;
+  const mappedRatio = cart.romSize > 0 ? mappedBytes / cart.romSize : 0;
+  const dataComplete = cart.data.total > 0 && cart.data.matched >= cart.data.total;
+  const blobsComplete = cart.blobs.total > 0 && cart.blobs.decoded >= cart.blobs.total;
+  const codeComplete = cart.code.total > 0 && cart.code.matched >= cart.code.total;
+  const mapDone = cart.functions.total > 0 && (cart.functions.matched >= cart.functions.total || mappedRatio >= 0.95 || dataComplete || blobsComplete || codeComplete);
+  const doneById = {
+    map: mapDone,
+    data: mapDone && (cart.data.total === 0 || cart.data.matched >= cart.data.total),
+    blobs: mapDone && (cart.blobs.total === 0 || cart.blobs.decoded >= cart.blobs.total),
+    code: mapDone && codeComplete,
+  };
+  const detailById = {
+    map: `${n(cart.functions.total)} fns`,
+    data: cart.data.total ? percentOf(cart.data.matched, cart.data.total) : 'n/a',
+    blobs: cart.blobs.total ? percentOf(cart.blobs.decoded, cart.blobs.total) : 'n/a',
+    code: cart.code.total ? percentOf(cart.code.matched, cart.code.total) : '0.0 %',
+  };
+  let activeAssigned = false;
+  return DECOMP_STAGES.map((stage) => {
+    let stageState = 'pending';
+    if (doneById[stage.id]) {
+      stageState = 'done';
+    } else if (!activeAssigned) {
+      stageState = 'active';
+      activeAssigned = true;
+    }
+    return { ...stage, state: stageState, detail: detailById[stage.id] };
+  });
+}
+
+// Compact horizontal four-stage timeline placed right above the ROM memory map.
+export function stagesHtml(cart) {
+  const items = decompStages(cart)
+    .map((stage) => {
+      const current = stage.state === 'active' ? ' aria-current="step"' : '';
+      return `<li class="stage stage-${stage.state}" data-stage="${stage.id}"${current} title="${e(`${stage.name}: ${stage.goal}`)}"><span class="stage-dot" aria-hidden="true"></span><span class="stage-name">${e(stage.name)}</span><span class="stage-meta">${e(stage.detail)}</span></li>`;
+    })
+    .join('');
+  return `<ol class="stages" aria-label="decompilation stages">${items}</ol>`;
+}
+
 // The anchor of one repo's version on the page: `<repo name>-<version>`, lower case (ragewars-decomp-us-rev1). The game
 // READMEs link their map image to /attic/cake-unbake/#<anchor>.
 export function anchorId(repo, version) {

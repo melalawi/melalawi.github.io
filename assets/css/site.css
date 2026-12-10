@@ -722,6 +722,110 @@ a {
   content: '└ ';
 }
 
+/* Compact horizontal four-stage decompilation timeline right above the ROM map. */
+.stages {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  max-width: var(--measure);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  min-width: 0;
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+.stage::before,
+.stage::after {
+  content: '';
+  position: absolute;
+  top: 0.3125rem;
+  width: calc(50% + var(--space-2) / 2);
+  height: 1px;
+  background: var(--color-edge);
+}
+
+.stage::before {
+  right: 50%;
+}
+
+.stage::after {
+  left: 50%;
+}
+
+.stage:first-child::before,
+.stage:last-child::after {
+  display: none;
+}
+
+.stage-done::before,
+.stage-done::after {
+  background: var(--heat-exact);
+}
+
+.stage-active::before {
+  background: var(--heat-exact);
+}
+
+.stage-dot {
+  position: relative;
+  z-index: 1;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: var(--color-chassis);
+  border: 1.5px solid var(--color-edge-strong);
+}
+
+.stage-done .stage-dot {
+  background: var(--heat-exact);
+  border-color: var(--heat-exact);
+}
+
+.stage-active .stage-dot {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-chassis), 0 0 0 3.5px var(--color-accent);
+}
+
+.stage-name {
+  line-height: 1.25;
+  color: var(--color-text-muted);
+}
+
+.stage-done .stage-name,
+.stage-active .stage-name {
+  color: var(--color-text);
+}
+
+.stage-meta {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+@media (max-width: 34rem) {
+  .stages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--space-2);
+  }
+
+  .stage::before,
+  .stage::after {
+    display: none;
+  }
+}
+
 /* Archive */
 .archive {
   display: flex;
