@@ -9,7 +9,7 @@
 // the neighbouring functions, shows what the function does and its C, and
 // links its source line on GitHub. A tap between slices or on a row's offset
 // picks the nearest slice in the nearest row, so the thinnest functions are reachable on a phone.
-import { anchorId, versionFromHash, breakdownHtml, detailHtml, figureInner, flatProgress, functionLines, partRows, docsFolder, mapUrl, parseMap, parseProgress, rawUrl, sourceUrl, sourceUrls, specHtml, tabsHtml } from './cake.js';
+import { anchorId, versionFromHash, breakdownHtml, detailHtml, figureInner, flatProgress, functionLines, partRows, docsFolder, mapUrl, parseMap, parseProgress, rawUrl, sourceUrl, sourceUrls, specHtml, stagesHtml, tabsHtml } from './cake.js';
 
 const steppers = new Map();
 const fnDialog = document.getElementById('fn');
@@ -109,7 +109,7 @@ function render(section) {
   // The heading names the ROM shown: its internal name when the cart has header fields, else its cartridge ID.
   const title = section.querySelector('h2 a');
   if (title) title.textContent = cart.header && cart.header.name ? cart.header.name.toLowerCase() : cart.id.toLowerCase();
-  section.querySelector('.numbers').innerHTML = breakdownHtml(cart) + specHtml(cart);
+  section.querySelector('.numbers').innerHTML = breakdownHtml(cart) + specHtml(cart) + stagesHtml(cart);
   if (docs.get(`${key}:wanted`)) draw(section);
 }
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { flatProgress, docsFolder, anchorId, versionFromHash, state, detailHtml, figureInner, functionLines, highlightC, legend, sourceUrl, mapData, mapHtml, parseMap, parseProgress, sourceUrls, specRows, specHtml, tabsHtml, breakdownHtml, headerRows, partRows, mapUrl, percentOf } from '../assets/js/cake.js';
+import { flatProgress, docsFolder, anchorId, versionFromHash, state, detailHtml, figureInner, functionLines, highlightC, legend, sourceUrl, mapData, mapHtml, parseMap, parseProgress, sourceUrls, specRows, specHtml, tabsHtml, breakdownHtml, headerRows, partRows, mapUrl, percentOf, DECOMP_STAGES, decompStages, stagesHtml } from '../assets/js/cake.js';
 import { maps, mapTwo, nest, progress, progressDisc, progressTwo } from './fixtures.mjs';
 
 const layerBytes = (model, kind) => model.rows.flatMap((r) => r.slices)
@@ -260,4 +260,99 @@ test('a cart with no kind is still an N64 cartridge and its header rows are unch
   const [us] = parseProgress(progress, ['us']);
   assert.equal(us.kind, undefined);
   assert.equal(headerRows(us.header).length, 14);
+});
+
+test('decompStages declares the four standardized stages and computes stage state from schema 2 metrics', () => {
+  assert.deepEqual(
+    DECOMP_STAGES.map((s) => [s.number, s.id, s.name]),
+    [
+      [1, 'map', 'Stage 1 Map'],
+      [2, 'data', 'Stage 2 Data'],
+      [3, 'blobs', 'Stage 3 Blobs'],
+      [4, 'code', 'Stage 4 Code'],
+    ],
+  );
+
+  // Stage 1 Map active: early disc cart with partial function mapping.
+  const [disc] = parseProgress(progressDisc, ['us']);
+  assert.deepEqual(
+    decompStages(disc).map((s) => [s.id, s.state, s.detail]),
+    [
+      ['map', 'active', '20 fns'],
+      ['data', 'pending', '2.0 %'],
+      ['blobs', 'pending', '0.0 %'],
+      ['code', 'pending', '10.0 %'],
+    ],
+  );
+
+  // Stage 2 Data active: function map complete, data at 99.7%, blobs and code at 100%.
+  const stage2Cart = {
+    ...disc,
+    romSize: 8388608,
+    header: { ...disc.header, bytes: 20192 },
+    functions: { matched: 4355, total: 4355 },
+    data: { matched: 235940, total: 236664 },
+    blobs: { decoded: 6998140, total: 6998140 },
+    code: { matched: 1133540, total: 1133540 },
+  };
+  assert.deepEqual(
+    decompStages(stage2Cart).map((s) => [s.id, s.state, s.detail]),
+    [
+      ['map', 'done', '4,355 fns'],
+      ['data', 'active', '99.7 %'],
+      ['blobs', 'done', '100.0 %'],
+      ['code', 'done', '100.0 %'],
+    ],
+  );
+
+  // Stage 3 Blobs active: data 100%, blobs 66.0%, code 30.8%.
+  const [us, eu] = parseProgress(progress, ['us', 'eu']);
+  assert.deepEqual(
+    decompStages(us).map((s) => [s.id, s.state, s.detail]),
+    [
+      ['map', 'done', '3 fns'],
+      ['data', 'done', '100.0 %'],
+      ['blobs', 'active', '66.0 %'],
+      ['code', 'pending', '30.8 %'],
+    ],
+  );
+
+  // Stage 4 Code active: data 100%, no blobs, code 66.7%.
+  const [two] = parseProgress(progressTwo, ['us']);
+  assert.deepEqual(
+    decompStages(two).map((s) => [s.id, s.state, s.detail]),
+    [
+      ['map', 'done', '3 fns'],
+      ['data', 'done', '100.0 %'],
+      ['blobs', 'done', 'n/a'],
+      ['code', 'active', '66.7 %'],
+    ],
+  );
+
+  // All four stages done.
+  assert.deepEqual(
+    decompStages(eu).map((s) => [s.id, s.state]),
+    [
+      ['map', 'done'],
+      ['data', 'done'],
+      ['blobs', 'done'],
+      ['code', 'done'],
+    ],
+  );
+});
+
+test('stagesHtml renders a compact horizontal four-stage timeline with aria-current on the active step', () => {
+  const [us] = parseProgress(progress, ['us']);
+  const html = stagesHtml(us);
+  assert.match(html, /^<ol class="stages" aria-label="decompilation stages">/);
+  assert.match(html, /<\/ol>$/);
+  const items = [...html.matchAll(/<li class="stage stage-(\w+)" data-stage="(\w+)"([^>]*)><span class="stage-dot" aria-hidden="true"><\/span><span class="stage-name">([^<]+)<\/span><span class="stage-meta">([^<]+)<\/span><\/li>/g)].map((m) => m.slice(1));
+  assert.deepEqual(items.map(([st, id, , name, meta]) => [st, id, name, meta]), [
+    ['done', 'map', 'Stage 1 Map', '3 fns'],
+    ['done', 'data', 'Stage 2 Data', '100.0 %'],
+    ['active', 'blobs', 'Stage 3 Blobs', '66.0 %'],
+    ['pending', 'code', 'Stage 4 Code', '30.8 %'],
+  ]);
+  assert.equal((html.match(/aria-current="step"/g) || []).length, 1);
+  assert.match(items[2][2], /aria-current="step"/);
 });
