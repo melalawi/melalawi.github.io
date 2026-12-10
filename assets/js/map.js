@@ -257,6 +257,8 @@ function bind(section) {
   for (const slice of map.querySelectorAll('.track i[data-f]')) {
     const f = Number(slice.dataset.f);
     if (data.fns[f][1] >= 0) slice.classList.add('src');
+    slice.setAttribute('role', 'button');
+    slice.setAttribute('aria-label', data.fns[f][0]);
     push(byFn, f, slice);
   }
   data.fns.forEach((fn, f) => fn[1] >= 0 && push(byUnit, fn[1], f));
@@ -380,7 +382,7 @@ function bind(section) {
     if (hit) return hit;
     // Touch can retarget the click to the map itself, so find the row by height, not by target.
     let line = event.target.closest('.row');
-    let gap = Infinity;
+    let gap = line ? 0 : Infinity;
     if (!line) {
       for (const r of rows) {
         const box = r.getBoundingClientRect();
@@ -421,19 +423,31 @@ function bind(section) {
     slice.scrollIntoView({ block: 'nearest' });
   }
 
+  let pointer = false;
+  map.addEventListener('pointerdown', () => {
+    pointer = true;
+  });
   map.addEventListener('pointerover', (event) => {
     const el = event.target.closest('.track i[data-f]');
     if (el) show(Number(el.dataset.f), el);
   });
   map.addEventListener('pointerleave', () => (map.matches(':focus-visible') ? null : show(-1)));
   map.addEventListener('click', (event) => {
+    pointer = false;
     const el = pick(event);
     if (!el) return;
     show(Number(el.dataset.f), el);
     detail(Number(el.dataset.f));
   });
-  map.addEventListener('focus', () => current < 0 && order.length && move(order[0]));
-  map.addEventListener('blur', () => (dialog && dialog.open ? null : show(-1)));
+  map.addEventListener('focus', () => {
+    const fromPointer = pointer;
+    pointer = false;
+    if (!fromPointer && current < 0 && order.length) move(order[0]);
+  });
+  map.addEventListener('blur', () => {
+    pointer = false;
+    if (!(dialog && dialog.open)) show(-1);
+  });
   if (dialog) dialog.addEventListener('close', () => (document.activeElement === map ? null : show(-1)));
   map.addEventListener('keydown', (event) => {
     const keys = {
