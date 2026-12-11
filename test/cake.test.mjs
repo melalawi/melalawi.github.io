@@ -198,6 +198,11 @@ test('anchorId is the repo name and version, lower case, as the game READMEs lin
   assert.equal(anchorId('AbuN64/BattleTanx-Decomp', 'us'), 'battletanx-decomp-us');
 });
 
+test('dotted disc revisions survive map links and tab selection', () => {
+  assert.equal(mapUrl('Org/game', 'us-2.0'), 'https://raw.githubusercontent.com/Org/game/main/docs/map-us-2.0.json');
+  assert.equal(versionFromHash('#game-us-1.1', 'Org/game', ['us-2.0', 'us-1.1']), 'us-1.1');
+});
+
 test('versionFromHash picks the listed version a hash names and nothing else', () => {
   const versions = ['de', 'us', 'us-rev1'];
   const repo = 'AbuN64/ragewars-decomp';
