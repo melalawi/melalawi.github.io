@@ -17,6 +17,7 @@ The build writes `dist/`. The dev server binds every interface on port 4380 or t
 
 ## Writing
 
+- Set `unlisted: true` to keep a post out of the blog index, sidebar and RSS feed. Anyone with the URL can read it. The page asks search engines to skip it with `noindex`.
 - Posts go in `posts/YYYY/MM-DD-slug.md` with `title`, `date`, `tags` and `summary` front matter, and optional `updated` (shown as the italic "last edited" date; tags only reach the feed).
 - Post style: all prose lowercase, links inline, no tables, no horizontal rules, plain `##` section titles with no numbering or sub-sections. A bug post runs: gameplay conditions, a media slot, the code, the shipped fix (and which builds got it), then a plain critique: was the design clean, and where the bug really lives (no byte counts or patch-size trivia).
 - ```` ```c <github blob url#Lx-Ly> <name> ```` renders a code figure with an italic "source" link under it; ```` ```media <what it will show> ```` leaves a slot for a clip or screenshot.

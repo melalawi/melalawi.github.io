@@ -104,7 +104,7 @@ function indexFoot(site) {
   return links.length ? `<p class="index-foot">${links.join('')}</p>\n` : '';
 }
 
-export function layout(site, { title, path, description, body, index, dialogs = '' }) {
+export function layout(site, { title, path, description, unlisted = false, body, index, dialogs = '' }) {
   const fullTitle = title ? `${title} | ${site.title}` : site.title;
   return `<!doctype html>
 <html lang="en">
@@ -115,7 +115,7 @@ export function layout(site, { title, path, description, body, index, dialogs = 
 <script>${THEME_HEAD}</script>
 <title>${e(fullTitle)}</title>
 <meta name="description" content="${e(description || site.tagline)}">
-<link rel="icon" href="/favicon.ico">
+${unlisted ? '<meta name="robots" content="noindex">\n' : ''}<link rel="icon" href="/favicon.ico">
 <link rel="alternate" type="application/rss+xml" title="${e(site.title)}" href="/blog/feed.xml">
 <link rel="stylesheet" href="/css/site.css">
 </head>

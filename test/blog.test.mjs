@@ -12,6 +12,12 @@ test('parsePost reads front matter and builds the url from the path', () => {
   assert.equal(post.url, '/blog/2026/10-14-hello-world/');
   assert.deepEqual(post.tags, ['N64', 'decomp']);
   assert.equal(post.body, 'Body.\n');
+  assert.equal(post.unlisted, false);
+});
+
+test('parsePost reads the unlisted flag', () => {
+  const draft = text('2026-12-11').replace('title:', 'unlisted: true\ntitle:');
+  assert.equal(parsePost('2026/12-11-draft.md', draft).unlisted, true);
 });
 
 test('parsePost rejects bad paths, missing fields and mismatched dates', () => {

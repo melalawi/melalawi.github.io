@@ -16,13 +16,28 @@ const page = (title = 't') => ({ data: { title }, body: 'Body' });
 const post = (d, slug, tags) =>
   parsePost(`${d.slice(0, 4)}/${d.slice(5)}-${slug}.md`, `---\ntitle: ${slug}\ndate: ${d}\ntags: [${tags}]\nsummary: s\n---\nx\n`);
 
-const render = () => {
-  const posts = ['2026-01-04', '2026-01-03'].map((d, i) => post(d, `p${i}`, 'x'));
+const render = (posts = ['2026-01-04', '2026-01-03'].map((d, i) => post(d, `p${i}`, 'x'))) => {
   const archive = [{ slug: 'ext', data: { title: 'Ext', subtitle: 'a browser extension', years: '2015', icon: '/i.png', links: [{ label: 'source', href: 'https://example.test/ext' }] }, body: '' }];
   const cake = { data: { title: 'cake unbake' }, body: '' };
   const pages = { home: page(), contact: page(), 404: page(), 'cake-unbake': cake };
   return renderSite({ site, pages, archive, posts, cartridges: { one: 'NUS-NXXE-1' } });
 };
+
+test('unlisted posts render by direct URL only and request noindex', () => {
+  const draft = { ...post('2026-12-11', 'draft', 'x'), unlisted: true };
+  const listed = post('2025-01-04', 'listed', 'x');
+  const out = render([draft, listed]);
+  const direct = out.get('blog/2026/12-11-draft/index.html');
+  assert.match(direct.split('</head>')[0], /<meta name="robots" content="noindex">/);
+  assert.doesNotMatch(out.get('blog/2025/01-04-listed/index.html'), /noindex/);
+  for (const path of ['blog/index.html', 'blog/feed.xml']) {
+    assert.ok(out.get(path).includes(listed.url), path);
+    assert.doesNotMatch(out.get(path), /draft|y2026/, path);
+  }
+  for (const [path, html] of out) {
+    if (path.endsWith('.html')) assert.doesNotMatch(html.split('<nav')[1].split('</nav>')[0], /draft/, path);
+  }
+});
 
 test('renderSite writes every page and the feed, and no old routes or tag pages', () => {
   const out = render();
