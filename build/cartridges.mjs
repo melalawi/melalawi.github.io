@@ -10,7 +10,7 @@ const count = (text) => Number(text.replace(/,/g, ''));
 // Per version in the README: { id, code: [matched, total], functions: [matched, total] }.
 export function parseReadme(text) {
   const entries = new Map();
-  const block = /\| ([\w-]+) \(([A-Z0-9-]+),[^\n]*\|\n\|---\|\n\| <pre>([\s\S]*?)<\/pre>/g;
+  const block = /\| ([\w.-]+) \(([A-Z0-9-]+),[^\n]*\|\n\|---\|\n\| <pre>([\s\S]*?)<\/pre>/g;
   for (const [, version, id, body] of text.matchAll(block)) {
     const pair = (label) => {
       const m = new RegExp(`<code>(?:[├└] )?${label}\\s+\\[[^\\]]*\\]\\s+[\\d.]+%\\s+(?:\\(~[\\d.]+%\\)\\s+)?([\\d,]+) of ([\\d,]+)`).exec(body);

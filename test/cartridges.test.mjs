@@ -71,6 +71,11 @@ const discReadme = `| us (SLUS-20090, North America). NTSC release. SHA256 \`abc
 `;
 const disc = { id: 'SLUS-20090', version: 'us', functions: { matched: 2, total: 20 }, code: { matched: 100, total: 1000 } };
 
+test('disc revisions with the same cartridge ID keep distinct README entries', () => {
+  const rows = ['us-2.0', 'us-1.1'].map((version) => discReadme.replace('| us (', '| ' + version + ' ('));
+  assert.deepEqual([...parseReadme(rows.join('\n')).keys()], ['us-2.0', 'us-1.1']);
+});
+
 test('a disc README row parses and its totals are checked like a cartridge', async () => {
   assert.deepEqual([...parseReadme(discReadme)], [['us', { id: 'SLUS-20090', code: [100, 1000], functions: [2, 20] }]]);
   assert.deepEqual(mismatches('us', disc, parseReadme(discReadme).get('us')), []);
