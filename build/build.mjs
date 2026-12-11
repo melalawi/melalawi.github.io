@@ -178,7 +178,8 @@ ${heading('archive')}
 <ul class="archive">${archive.map(archiveEntry).join('\n')}</ul>`),
   );
 
-  const years = groupByYear(posts)
+  const listedPosts = posts.filter((post) => !post.unlisted);
+  const years = groupByYear(listedPosts)
     .map((group) => `<section><h2 id="y${group.year}">${group.year}</h2>${postList(group.posts)}</section>`)
     .join('\n');
   out.set(
@@ -196,11 +197,11 @@ ${years || postList([])}
         `${heading(post.title)}
 <p class="back"><em>last edited <time datetime="${post.updated}">${post.updated}</time></em></p>
 <article class="prose">${prose(post.body)}</article>`,
-        { description: post.summary },
+        { description: post.summary, unlisted: post.unlisted },
       ),
     );
   }
-  out.set('blog/feed.xml', rss(site, posts));
+  out.set('blog/feed.xml', rss(site, listedPosts));
 
   out.set('404.html', page('/404', pages['404'].data.title, article(pages['404'])));
   return out;

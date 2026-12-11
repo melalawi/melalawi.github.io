@@ -39,6 +39,7 @@ export function parsePost(relativePath, text) {
     year,
     slug,
     summary: String(data.summary),
+    unlisted: Boolean(data.unlisted),
     tags,
     url: `/blog/${year}/${month}-${day}-${slug}/`,
     body,
