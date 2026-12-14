@@ -1,156 +1,80 @@
 ---
-title: "what i found in the five builds of turok: rage wars"
+title: "turok: rage wars build and code findings"
 date: 2026-12-11
 tags: [decomp, n64, rage wars]
-summary: "i used debugger symbols, assertions and controller replays to work out how acclaim built rage wars and why two bugs made it into the game."
+summary: "five-build comparison table, regional code diffs, dead farness clamp, and actor endianness check from the rage wars decompilation."
 unlisted: true
 ---
 
-i compared all five cartridges while [decompiling turok: rage wars](https://github.com/AbuN64/ragewars-decomp).
-the first european build has two dates in it. the game prints october 13, 1999. the other date,
-october 8, sits among checks the developers used to catch errors. it predates even the first north
-american build by about six hours.
+measured data across all 5 retail cartridges in [`MoAttic/RageWarsDecomp`](https://github.com/MoAttic/RageWarsDecomp) (`c14dfb7f`). frag tag and cheats menu defects live in the [preservation notes](/blog/2026/10-25-turok-rage-wars-preservation-notes/).
 
-## how acclaim built the game
+## five builds
 
-the five release builds span eleven days. acclaim built the black north american cartridge on
-october 8 and the grey revision on october 13. the first european build followed the revision
-by 27 minutes. the multilingual build dates to october 15 and the german build to october 19.
+all 5 cartridges are 8,388,608 bytes and span 11 build days in october 1999.
 
-i found fragments of psy-q debugger symbol files in both north american releases. the first
-names functions in `CINEMA.CPP` and the revision names functions in `TURRETAI.CPP`. the records
-give me source lines, function addresses and the names and types of fields in structures.
+| build | cart | build stamp | second stamp | fns | code bytes | rnc | debug residue |
+| --- | --- | --- | --- | ---: | ---: | ---: | --- |
+| `us` | `nus-nrwe-0` | 1999-10-08 15:39 | none | 4,337 | 1,178,308 | 2,050 | 127 dos paths, 41 sym (`CINEMA.CPP`), ~1,600 rec |
+| `us-rev1` | `nus-nrwe-1` | 1999-10-13 14:57 | none | 4,355 | 1,133,540 | 2,050 | 2 `.CPP` paths, 17 sym (`TURRETAI.CPP`), ~13,400 rec |
+| `eu` | `nus-nrwp-0` | 1999-10-13 15:24 | 1999-10-08 09:42 (`0x151880`) | 4,254 | 1,114,888 | 2,050 | 64 `pThis->m_` asserts, 14 `DWORD` |
+| `eu-x` | `nus-nrwx-0` | 1999-10-15 10:56 | 1999-10-08 09:42 (`0x146880`) | 4,256 | 1,115,600 | 2,050 | 61 `pThis->m_` asserts, 13 `DWORD` |
+| `de` | `nus-nrwd-0` | 1999-10-19 10:19 | none | 4,250 | 1,109,496 | 2,233 | none |
 
-the drive letters in the source paths, the use of `DWORD` and the sdk header `PSYQ.H` point to
-a windows build using sn systems' psy-q tools. i could reproduce the game code with gcc 2.8.1.
-nintendo supplied libraries that were already compiled.
+toolchain: windows sn systems psy-q (`PSYQ.H`, `DWORD`, dos paths), matched with gcc 2.8.1 (`-G0 -mips3 -O2 -mcpu=VR4300`) plus kmc gcc 2.7.2 on 11 pi/io units (`0x80200500` to `0x802013d8`). `.CPP` units use c-style `pThis` and `CUSet__GetBlockSize` with 0 c++ runtime or mangling hits. all 5 ship `F3DEX.NoN fifo 2.05` and `L3DEX fifo 2.05`.
 
-the files end in `.CPP`, but the code looks like c written to resemble classes. a function
-like `CUSet__GetBlockSize` takes the object as an argument. the assertions even give me the name
-of the pointer, `pThis`, and member names like `m_nActiveEnemies`.
+## regional diffs
 
-## what changed in europe
+non-filler differing function pairs across normalized build elfs:
 
-the first european build has in-game text in english, french, italian and spanish. the menus are
-in english and there's no language option. the next build adds a selector for english, french
-and italian. i can still find spanish text in the cartridge, but the selector can't reach it.
+| pair | diff fns | key delta |
+| --- | ---: | --- |
+| `eu` vs `eu-x` | 25 | 94 words (`eu`) vs 188 (`eu-x`): language selector + trials gate |
+| `de` vs `us` | 46 | closest pair to `de` (`de` vs `us-rev1`: 76) |
+| `eu` vs `us` | 153 | ~150 front-end/text changes (`eu-x` vs `us`: 163) |
+| `eu` vs `us-rev1` | 175 | `de` vs `eu-x`: 176, `de` vs `eu`: 182, `eu-x` vs `us-rev1`: 188 |
 
-```media the first european menu beside the later selector showing english, french and italian
+- revision and rev1 overlap: `eu`, `eu-x`, and `de` are all header revision 0 (`0x3f = 0`), carry the 384-byte frag tag fix and 4 small `us-rev1` edits, and omit all 5 `us-rev1` insertions (958, 4,153, 154, 410, 116 words).
+- trials opponent gate: `eu-x` and `de` add `lbu status+0x94; beqz` in 4 functions (+8, +20, +8, +92 bytes over `us`/`eu`), driven by one 624-byte trial-opponent writer. `us`, `us-rev1`, and `eu` omit it.
+- text and censorship: `eu` holds english, french, italian, and spanish text with english-only menus. `eu-x` adds a 3-way selector (english, french, italian) and leaves spanish unreachable at `0x164738`. `de` has german-only text, +183 rnc streams (2,233), a `0x8bc`-byte sound shift, and `"roboter-fabrik zerstört"` (`0xcf72c`) for `"embryo destroyed"` (`0xcf3c4` in `us`). packed assets were not inspected.
+
+```media eu menu beside eu-x language selector, and us embryo text beside de roboter-fabrik text
 ```
 
-the german build has german menus and no selector. one objective describes destroying a robot
-factory where the north american text describes destroying an embryo. the text alone doesn't
-tell me what the player sees in the level.
+## farness clamp
 
-```media the same objective in the north american and german builds with the embryo and robot factory text highlighted
+`particleCameraScale` computes `farness` twice. nothing reads the second result:
+
+```c https://github.com/MoAttic/RageWarsDecomp/blob/c14dfb7fd920b8bd707249d80affb5fa94289744/Include/Engine/particle.h#L148-L152 particleCameraScale
+scale = distFromCamera;
+farness = RW_MIN_LT(1.0f, RW_MAX_GT(0.0f, scale - PARTICLE_DEPTH_RAMP_START) / PARTICLE_DEPTH_RAMP_LENGTH);
+scale *= desc->scaling->nearScale + (desc->scaling->farScale - desc->scaling->nearScale) * farness;
+farness = RW_MAX_GT(0.0f, (distFromCamera - PARTICLE_DEPTH_RAMP_START) / PARTICLE_DEPTH_RAMP_LENGTH);
+scale *= 0.001f;
 ```
 
-the multilingual and german builds also check a flag set when the game places computer opponents
-in a trial. the first european build skips that check. all three have the north american frag tag
-fix, even though they lack several other additions from the grey cartridge.
+gcc 2.8.1 (`-O2 -ffast-math`) emits 0 instructions and 0 constant-pool words for the dead line across all 5 builds. `flow` drops both stores but leaves the compare until `jump2` (post-allocation), extending `distFromCamera` liveness by 34 instructions past `$f0` to `$f4` into `$f5`. deleting the line alters 19 of 58 instruction words.
 
-## a calculation the compiler threw away
+`eu` (`0x14ef58`) and `eu-x` (`0x143f58`) retain the `-O0` assert strings (`"DistFromCamera >= 0.0f"`, `"pEffect"`, `"pCamera"`) and float pool `16 16 2032 1 | 16 16 2032 1 | 16 2032 16 2032 | 0.001 | 1 | 47.5 4 47.5`, matching `-O0` output byte for byte. the second assignment's original purpose is unknown.
 
-the game scales a particle according to its distance from the camera. it calculates how far
-along the transition from near to far it is, uses that value to blend the two scales and then
-calculates `farness` again. nothing reads the second result.
+## actor endianness check
 
-i deleted the second assignment and rebuilt the function. the instructions that used the
-distance changed registers. i put the assignment back and followed it through the compiler.
+`Gobjinst_InitializePlacedActor` calls `Rumble_TestActorStateBit` before `Gobjinst_InitializeActor` sets `actor->flags`, passing the return value as an unused final argument. when bit `0x80000` is clear, [`Rumble_TestActorStateBit`](https://github.com/MoAttic/RageWarsDecomp/blob/c14dfb7fd920b8bd707249d80affb5fa94289744/Source/Engine/actor_state_bits.c#L84-L106) executes 5 `SetN64_GetPackSection` calls and 1 `SetN64_GetPackSectionSize` call:
 
-gcc removed the assignment early but kept a comparison that still read the distance. by the
-time gcc removed the comparison it had already picked `$f5` for the distance. the calculation
-left no instructions of its own in the game.
-
-```media the particle instructions with and without the second calculation, highlighting the register holding the distance
+```c https://github.com/MoAttic/RageWarsDecomp/blob/c14dfb7fd920b8bd707249d80affb5fa94289744/Source/Engine/Instance/gobjinst.c#L2202-L2206 Gobjinst_InitializePlacedActor
+lookup = Rumble_TestActorStateBit(&g_world, actorStorage);
+Gobjinst_InitializeActor(actorStorage, placement->actorKind, placement->actorVariant, placement->actorId,
+    resource0, placement->ownerIndex == 0xFF ? -1 : placement->ownerIndex,
+    resource1, amount, *(CVector3 *)placement->vec4, placement->spawnFlags,
+    *(CVector3 *)placement->vec10, zero, lookup);
 ```
 
-i could check whether the original source had the calculation because the first two european
-builds still contain the particle assertions and the constants that follow them. the sequence
-`16 2032 16 2032` comes from evaluating `(distance - 16) / 2032` twice in a clamp.
-when i compiled without optimisation i got the same strings and constants in the same order.
-i still don't know what the second result was for.
+measured on `us-rev1` (`pp-1p-match`, ~60 polls/s):
 
-## an actor check before the actor is ready
+| poll | recomp vs port |
+| ---: | --- |
+| 5922 | same stale bytes `32 4e 54 4d` in `actor->flags`: big-endian n64 reads `0x80000` set, little-endian pc reads clear |
+| 6523 | byte-swapping 3 slots at poll 6522 flips all 3 branches, without override: 450 vs 455 section, 90 vs 91 size |
+| 7871 | forced match at 6523 splits again: 465 vs 470 section, 93 vs 94 size |
+| 20919 | run end: 750 vs 755 section, 150 vs 151 size, 74 call-count diffs and 1,416 memory diffs unchanged |
 
-`Gobjinst_InitializePlacedActor` checks an actor's saved state before the initialiser has filled
-in the actor's flags. it passes the result as the last argument to the initialiser, which
-ignores it.
-
-the check itself reads a flag to decide whether to look up the saved state. in one replay
-i found the same old data in that slot on the pc and in the recompiled n64 game. the machines
-read the word in opposite byte orders, so they disagreed about whether the flag was set.
-
-```media the same actor bytes in both debuggers with the flag bit marked in each byte order
-```
-
-one extra trip through that code accounted for five section lookups and one size lookup.
-i got the counts to agree at that point in the replay, but they split again later.
-i couldn't attribute the later differences to the early read.
-
-## winning the trial and losing the medal
-
-i [wrote about both bugs in october](/blog/2026/10-25-gamebreaking-bugs-turok-rage-wars/).
-on the black cartridge you can win the two-player frag tag trial and still get a failed
-result and no medal.[^1]
-
-```media the same frag tag win showing failure and no medal on black beside the winning result on grey
-```
-
-frag tag ends on a tag limit. its score limit is zero, which means there's no score limit.
-when the results screen asks why the match ended, it checks the score first. on the black
-cartridge only team games skip the score check when the limit is zero.
-
-the individual check writes the winner as soon as it finds a player whose score reaches the limit.
-
-```c https://github.com/AbuN64/ragewars-decomp/blob/53cf682164c1470e7866a5e6e6166754b5edb163/src/game/WEAPONS/80225D10_4.CPP#L641-L704 Weapons_CheckScoreLimit
-if (gameStatus()->mode <= player->scores->score) {
-    mode = currentGame()->controllerMode;
-    if (mode != 0) {
-        if (player->kind < 4) {
-            gameStatus()->humanWon = 1;
-            return 1;
-        }
-        gameStatus()->humanWon = 0;
-```
-
-the last player added is first in the list. if that's a bot with a nonnegative score,
-the check overwrites the human win. i haven't traced the roster at runtime to verify which
-player comes first in every trial.
-
-acclaim moved the zero check ahead of the team check in the grey revision and all three
-european builds. i'd have the game record the winner when the match ends. opening the
-results screen would then only read that result.
-
-## opening the credits while the menu closes
-
-on the grey revision i found a freeze by replaying controller input against the native port.
-open cheats, select go back and press down then a while the panel is closing.
-
-```media frames from the port showing go back, down to credits and the freeze as the cheats panel closes
-```
-
-the menu still accepts input, so down wraps the selection to credits and a opens the scroller.
-by the time it draws the text the panel has shrunk to zero width.
-
-the text routine divides by the width in `var_fs2` while clipping a line.
-
-```c https://github.com/AbuN64/ragewars-decomp/blob/53cf682164c1470e7866a5e6e6166754b5edb163/src/game/MENU/GFX/80414430_20.CPP#L273-L297 func_80417B20_de
-if (var_s1 < sp24) {
-    temp_fv0f = var_fs1f - var_fs0f;
-    temp_fv0f = scaleClip(temp_fv0f,
-                          ((f32) (sp24 - var_s1) / var_fs2));
-```
-
-the first time i replayed that input against the recompiled original it got through the menu.
-i checked which lines of the credits it drew. it hadn't drawn any. the recompiler had
-misread three jump tables and skipped the credits altogether.
-
-once i fixed the jump tables both versions drew the same two lines and divided by negative
-zero. the recompiled version got infinity. the port honoured the game's request to trap
-division by zero and stopped the thread.
-
-i haven't tested this on hardware or on the other releases. i'd stop the panel taking input
-as soon as it starts closing and have the drawing code skip empty rectangles.
-
-[^1]: https://www.cbr.com/turok-rage-wars-rarest-n64-game/
+root cause: uninitialized `actor->flags` makes the call depend on host byte order. zeroing flags before the call resolves the local 6-lookup mismatch, while the poll 7871 split remains open.

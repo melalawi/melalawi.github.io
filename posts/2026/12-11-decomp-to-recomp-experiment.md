@@ -1,78 +1,41 @@
 ---
-title: "from decomp to recomp"
+title: "decomp first vs recomp first"
 date: 2026-12-11
 tags: [decomp, recomp, rage wars, timesplitters]
-summary: "i waited until i'd decompiled most of rage wars to start the port. for timesplitters i'm trying to play the game first."
+summary: "side by side measured comparison of rage wars (decomp first) and timesplitters (recomp first)."
 unlisted: true
 ---
 
-i spent a fair bit of time getting an old compiler to pick the right register for a particle
-in [turok: rage wars](https://github.com/AbuN64/ragewars-decomp). i also managed to freeze
-the game by pressing down and a in a menu. i'd have liked to find that one a lot earlier.
+measured comparison of [turok: rage wars](https://github.com/MoAttic/RageWarsDecomp) (decomp first, n64) and [timesplitters](https://github.com/MoAttic/TimeSplittersDecomp) (recomp first, ps2).
 
-## what i waited for
+## project comparison
 
-rage wars on the n64 was my first go at this. i wanted to write c that compiled back to the
-same instructions as the cartridge. that's the matching part of a decomp. i also wanted a
-framework i could use again on the next game. once i'd matched enough of the game i'd start
-the port.
+| metric | rage wars (decomp first) | timesplitters (recomp first) |
+| --- | --- | --- |
+| target | n64 `vr4300`, gcc 2.8.1 | ps2 `r5900`, gcc 2.9 `ee-991111` |
+| builds | 5 carts (`nus-nrwe-0/1`, `nus-nrwp-0`, `nus-nrwx-0`, `nus-nrwd-0`) | 3 discs (`slus-20090` v2.00/v1.10, `sles-50078` eu) |
+| primary code | 1,133,540 bytes (`us-rev1`, 4,355 fns) | 978,924 bytes (`us-2.0`, 2,669 fns) |
+| match at playable port | 92.43% (`1,044,400 / 1,129,952` bytes, 100% c) | 0% required (static recomp on day one) |
+| current decomp | 100.00% across 5 builds (`c14dfb7f`, 41,938,786 bytes) | 63.39% code, 91.64% fns on `us-2.0` (`3b84b475`, 24.56% of 7,859,454-byte elf) |
+| port layout | native c from matched decomp | 302 units: 124 game, 161 shim, 17 `vu` |
+| parity seam | controller replays vs recomp oracle | per-function promotion into running recomp |
 
-i thought i'd save myself some work that way. if i'd already figured out how the game read
-a controller, for example, i'd know what i had to give it on a pc.
+## measured milestones
 
-it was slow. i'd get through a bunch of small functions and then spend ages on one big one.
-in the particle code i needed a calculation that the compiler threw away. deleting it changed
-which register the compiler picked for something else.
+| project | checkpoint | measured data |
+| --- | --- | --- |
+| rage wars | 2026-10-23 (`a72b850f4`) | `us-rev1` 92.43% matched, 117 `NON_MATCHING`, 4 `FAKEMATCH`, 434 / 4,353 fns named (18.9%) |
+| rage wars | replay suite | 729 movies: 643 ok, 79 crash, 5 hang, 2 stop. 63-movie coverage: 31.9% fns (`1,347 / 4,223`), 29.3% lines, 19.0% branches |
+| rage wars | byte reach | 42.47% port vs 63.34% recomp (of 1,007,824 bytes), reached fns: 237 match, 880 differ, 205 missing, 25 port-only |
+| rage wars | oracle findings | 12 [cheats menu freeze](/blog/2026/10-25-turok-rage-wars-preservation-notes/) movies after fixing 3 recomp jump tables, 13 stack-padding crashes fixed (`8543a4836`) |
+| rage wars | 2026-12-13 (`c14dfb7f`) | 100.00% matched across all 5 builds (4,250 to 4,355 fns per build) |
+| timesplitters | day-one partition | 5 ps2 shim subsystems (`boot`, `ee`, `gs`, `iop`, `vu`), 6 host modules (`client`, `game`, `qcommon`, `renderer`, `sys`, `ui`) |
+| timesplitters | playable port | runs `us-2.0` (2,606,981 bytes), `us-1.1` (2,538,278), `eu` (2,714,195) with mouse, gamepad, widescreen, `.ps2` saves |
+| timesplitters | promotion (`015a35c6`) | 495 matched functions promoted from decomp into the running port across all 3 editions |
+| timesplitters | 2026-12-14 (`3b84b475`) | `us-2.0` 63.39% code (`620,500 / 978,924`), 91.64% fns (`2,446 / 2,669`), `us-1.1` 63.47%, `eu` 63.41% |
 
-even if i'd got that right on the first try, how much of the cartridge i'd matched was a
-pretty lousy way of deciding when to start playing. i had c for every function in one
-version, in various states of repair. i could still hang the game in the menus.
+## measured tradeoffs
 
-## playing the same input twice
-
-once i had the port running i could record what i pressed and play it back. i could also
-run the same recording through a recomp. that's where i take the instructions already on
-the cartridge and translate them into code i can run on my pc. i don't have to work out
-what the original c looked like first.
-
-one recording [froze the port while i was leaving the cheats menu](/blog/2026/10-25-gamebreaking-bugs-turok-rage-wars/).
-the recomp got through it fine. i'd have gone looking for a bug in my port if i hadn't
-checked what the recomp did with the last button press.
-
-it was supposed to open the credits. it didn't. once i fixed that in the recomp i could
-see the original game trying to draw text in a box that had already closed.
-
-i'd quite like to know that sort of thing while i'm writing the menu.
-
-## starting timesplitters with the recomp
-
-i'm doing both the recomp and the decomp of timesplitters on the ps2. this time i'm starting
-with the recomp so i can get straight to playing it. my plan is to turn that into the port
-as i go. that changes how much care i'm putting into the code around the game from day one.
-
-for example, i want to be able to click on a menu item with a mouse. i also want to plug
-in a controller and get the right button prompts. i'd rather sort that out once in the
-input code and keep it when i replace the menu.
-
-i'm keeping the parts that stand in for the ps2 separate. there's code for graphics and
-for the little programs that run on the second vector unit, `VU1`. audio, disc reads and
-memory cards have their own code too. i can change the field of view in the options and
-save it without having to teach the original game about my monitor.
-
-there are two north american discs and a european release to account for. if i have more
-than one disc dump i can switch versions in the options. that gives me a way to try the
-same change with the european game's different timing.
-
-## what i'm still decompiling
-
-the decomp is going on at the same time. i take a function, write it in c and check what
-the ps2 compiler makes of it against the original. as i work out what a function does and
-which fields it reads, i can use those names and structures in the port.
-
-the bit i like so far is that i don't have to pick a percentage where i'm allowed to start
-on the port. i can work on mouse input while i'm still figuring out what the menu code
-calls. when i replace a function i've got the recompiled one there to try the same input
-against.
-
-i don't know yet if it'll take me less time to finish the whole thing. i do know what
-i'll check the next time a recording gets through a menu. i want to see which item it picked.
+- match percentage did not predict runtime stability: rage wars reached 92.43% matched and 100% c before replays surfaced 79 crashes in 729 movies.
+- a recomp oracle still needs branch verification: the rage wars recomp passed 12 cheats-menu freeze movies until 3 jump-table bugs were fixed.
+- starting from recomp removes the match gate before building input, render, audio, and save layers, while allowing matched functions to replace recompiled ones against the same live executable. total time to 100% match plus full native port remains open while timesplitters is at 63.39% code.
