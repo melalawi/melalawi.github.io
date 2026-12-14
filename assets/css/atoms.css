@@ -76,22 +76,27 @@ img {
 
 .table th,
 .table td {
-  padding: var(--space-2) var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--color-edge);
-  text-align: right;
-  white-space: nowrap;
-}
-
-.table th:first-child,
-.table td:first-child,
-.table th:nth-child(2),
-.table td:nth-child(2) {
   text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
 }
 
 .table th {
   font-weight: 500;
   color: var(--color-text-muted);
+  border-bottom-color: var(--color-edge-strong);
+}
+
+.table th[align='center'],
+.table td[align='center'] {
+  text-align: center;
+}
+
+.table th[align='right'],
+.table td[align='right'] {
+  text-align: right;
 }
 
 /* Button */

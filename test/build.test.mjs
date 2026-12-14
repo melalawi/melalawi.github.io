@@ -305,3 +305,17 @@ test('no page carries a subtitle', () => {
     if (path.endsWith('.html')) assert.ok(!html.includes('class="sub"'), path);
   }
 });
+
+test('markdown tables inside prose wrap in table-wrap and site.css styles prose tables cleanly', async () => {
+  const withTable = parsePost(
+    '2026/12-14-table-check.md',
+    '---\ntitle: table check\ndate: 2026-12-14\ntags: [test]\nsummary: s\n---\n| build | date |\n| --- | ---: |\n| us | 1999 |\n',
+  );
+  const out = render([withTable]);
+  const html = out.get('blog/2026/12-14-table-check/index.html');
+  assert.match(html, /<div class="table-wrap"><table>[\s\S]*<th>build<\/th>[\s\S]*<th align="right">date<\/th>[\s\S]*<\/table><\/div>/);
+  const siteCss = await readFile(join(ROOT, 'assets', 'css', 'site.css'), 'utf8');
+  assert.match(siteCss, /\.prose \.table-wrap\s*\{[^}]*overflow-x:\s*auto/);
+  assert.match(siteCss, /\.prose table\s*\{[^}]*border-collapse:\s*collapse/);
+  assert.match(siteCss, /\.prose th,\s*\.prose td\s*\{[^}]*padding:/);
+});

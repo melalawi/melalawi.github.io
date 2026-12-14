@@ -14,10 +14,14 @@ export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 // Code blocks in pages and posts render as captioned figures (html.mjs codeFigure).
 marked.use({ renderer: { code: ({ text, lang }) => codeFigure(text, lang, highlightC) } });
 
-// Markdown to article HTML: footnotes out, the rest through marked, the footnote list last.
+// Markdown to article HTML: footnotes out, the rest through marked, tables wrapped for narrow viewports, footnote list last.
 function prose(markdown) {
   const { body, list } = footnotes(markdown);
-  return anchorHeadings(marked.parse(body)) + list;
+  const rendered = anchorHeadings(marked.parse(body)).replace(
+    /<table>[\s\S]*?<\/table>/g,
+    (tableHtml) => `<div class="table-wrap">${tableHtml}</div>`,
+  );
+  return rendered + list;
 }
 const STYLES = ['tokens.css', 'atoms.css', 'site.css'];
 
