@@ -1,28 +1,23 @@
 ---
-title: "turok: rage wars preservation notes"
+title: "turok: rage wars bugs and cut items"
 date: 2026-10-25
-updated: 2026-12-14
+updated: 2026-12-19
 tags: [decomp, n64, rage wars, preservation]
-summary: "documented cartridge defects from the turok: rage wars decompilation: the frag tag trial bug and the cheats menu freeze."
+summary: "verified original n64 bugs, compiler hazards, and cut regional content from the matched rage wars decompilation."
 ---
 
-source: [`MoAttic/RageWarsDecomp`](https://github.com/MoAttic/RageWarsDecomp) (`c14dfb7f`, 100.00% matched across 5 builds, 41,938,786 bytes).
-
-| defect | affected builds | shipped fix |
-| --- | --- | --- |
-| frag tag bug | `us` (`nus-nrwe-0`) | `us-rev1` (`nus-nrwe-1`), `eu`, `eu-x`, `de` |
-| cheats menu freeze | `us-rev1` proven (`us`, `eu`, `eu-x` unguarded) | guarded in `de` (`nus-nrwd-0`) |
+all findings come from [`MoAttic/RageWarsDecomp`](https://github.com/MoAttic/RageWarsDecomp) (`6ff5531`, 100% matched across all five cartridges). cheats and the gameshark rapid fire bug live in [turok: rage wars cheats](/blog/2026/12-19-turok-rage-wars-cheats/). string and asset listings live in [turok: rage wars excavation](/blog/2026/12-19-turok-rage-wars-excavation/).
 
 ## frag tag bug
 
-condition: win the two-player frag tag trial on `nus-nrwe-0` (black cart, `us`, 1999-10-08, sha256 `d0433043`). the results screen reports failure and withholds the medal.[^1] fixed on `nus-nrwe-1` (grey cart, `us-rev1`, 1999-10-13, sha256 `5dfbae59`) and all three european builds.
+winning the two-player frag tag trial on `us` (`nus-nrwe-0`, black cart, 1999-10-08, sha256 `d0433043`) reports failure and withholds the medal.[^1] `us-rev1` (`nus-nrwe-1`, grey cart, 1999-10-13, sha256 `5dfbae59`) and all european cartridges ship the fix.
 
 ```media clip: frag tag trial won on black cartridge, failed results screen
 ```
 
-`Frontend_GetMatchEndReason` checks the score limit before frag tag:
+`Frontend_GetMatchEndReason` tests the score limit before frag tag:
 
-```c https://github.com/MoAttic/RageWarsDecomp/blob/c14dfb7fd920b8bd707249d80affb5fa94289744/Source/Ui/Tsmos/Screens/match_reason.c#L127-L140 Frontend_GetMatchEndReason
+```c https://github.com/MoAttic/RageWarsDecomp/blob/6ff5531/Source/Ui/Tsmos/Screens/match_reason.c#L127-L140 Frontend_GetMatchEndReason
 if (Player_CheckScoreLimit((struct Round *)&g_playerViewRenderContext) != 0)
     return MATCH_END_SCORE_LIMIT;
 if (g_currentResultMode.kind == 1 &&
@@ -30,9 +25,9 @@ if (g_currentResultMode.kind == 1 &&
     return MATCH_END_TAG_LIMIT; /* skipped on us */
 ```
 
-frag tag uses `0` for no score limit. in `Player_CheckScoreLimit` (384 bytes on every build), `us` guards `mode == 0` only in team play, so solo play matches `0 <= score` on the newest-first list head (a bot) and writes `humanWon = 0`. `us-rev1`, `eu`, `eu-x`, and `de` move the guard to the top:
+frag tag stores `0` for no score limit. on `us`, `Player_CheckScoreLimit` checks `mode == 0` only in team play, so solo play matches `0 <= score` on the newest-first list head (a bot) and sets `humanWon = 0`. `us-rev1` and later builds hoist the check to the top:
 
-```c https://github.com/MoAttic/RageWarsDecomp/blob/c14dfb7fd920b8bd707249d80affb5fa94289744/Source/Ai/playerai.c#L1706-L1759 Player_CheckScoreLimit
+```c https://github.com/MoAttic/RageWarsDecomp/blob/6ff5531/Source/Ai/playerai.c#L1706-L1759 Player_CheckScoreLimit
 if (Cinema_IsSequenceActive() || Cinema_IsSequenceInWindow()
 #if !defined(VERSION_US)
     || gameStatus()->mode == 0 /* fixed: all modes */
@@ -53,25 +48,18 @@ if (gameStatus()->teams != 0) {
 }
 ```
 
-the results screen passes a trial only when `humanWon == 1`:
-
-```c https://github.com/MoAttic/RageWarsDecomp/blob/c14dfb7fd920b8bd707249d80affb5fa94289744/Source/Ui/Tsmos/Screens/scenariosetupscreen.c#L1121-L1130 ScenarioSetup_OpenResultsScreen
-case 2: /* trial */
-    g_matchResultBadgeScreen->mode = (game->humanWon == 1) ? 0 : 1;
-```
-
-root cause: `Player_CheckScoreLimit` mutates `humanWon` during a post-match query. storing the winner once at match end and keeping limit checks read-only removes the defect.
+`ScenarioSetup_OpenResultsScreen` awards the trial only when `humanWon == 1`. keeping limit queries read-only removes the bug.
 
 ## cheats menu freeze
 
-condition: main menu, open cheats, select go back, press down then a while closing (5 presses, ~0.25 s apart). proven on `us-rev1` in 12 native-port replay movies and verified in the recompiled original after fixing 3 jump tables (`cake-taste` `3d225f2`). untested on console hardware and other builds.
+on the main menu, open cheats, choose go back, then press down and a while closing (five presses ~0.25 s apart). confirmed on `us-rev1` across 12 native replays and in the static recomp after fixing three jump tables (`cake-taste` `3d225f2`).
 
 ```media clip: cheats menu go back, down, a freeze
 ```
 
-`Menu_HandleExtraOptionsChoice` (`us`, `us-rev1`, `eu`, `eu-x`) does not reject input during transition mode `2` (closing), so `950` (`0x3b6`, credits) still opens after `940` (`0x3ac`, go back). `de` (`nus-nrwd-0`, 1999-10-19) guards `Menu_HandleGermanExtraOptionsChoice` with `SmpSlider_GetTransitionMode(g_extraOptionsScreen->dialog) != 3` ([source](https://github.com/MoAttic/RageWarsDecomp/blob/c14dfb7fd920b8bd707249d80affb5fa94289744/Source/Menu/extraoptions.c#L500-L503)):
+`Menu_HandleExtraOptionsChoice` on `us`, `us-rev1`, `eu`, and `eu-x` ignores transition mode `2` (closing), letting `950` (credits) open after `940` (go back). `de` (`nus-nrwd-0`, 1999-10-19) guards `Menu_HandleGermanExtraOptionsChoice` with `SmpSlider_GetTransitionMode(g_extraOptionsScreen->dialog) != 3`:
 
-```c https://github.com/MoAttic/RageWarsDecomp/blob/c14dfb7fd920b8bd707249d80affb5fa94289744/Source/Menu/extraoptions.c#L525-L538 Menu_HandleExtraOptionsChoice
+```c https://github.com/MoAttic/RageWarsDecomp/blob/6ff5531/Source/Menu/extraoptions.c#L525-L538 Menu_HandleExtraOptionsChoice
 if (g_extraOptionsScreen->open == 0) {
     Menu_ShowExtraOptionsPanel();
 } else {
@@ -82,14 +70,50 @@ if (g_extraOptionsScreen->open == 0) {
 }
 ```
 
-the close animation scales width to `0` (`1.0`, `0.667`, `0.333`, `0.0`), collapsing the scissor to `143,106` through `241,177` (`rectangleWidth = -0.0f`), where text clipping divides by width:
+closing scales dialog width to `0` (`1.0`, `0.667`, `0.333`, `0.0`), yielding `rectangleWidth = -0.0f` inside `Combine_DrawClippedQuad`:
 
-```c https://github.com/MoAttic/RageWarsDecomp/blob/c14dfb7fd920b8bd707249d80affb5fa94289744/Source/Menu/Gfx/combine.c#L530-L534 Combine_DrawClippedQuad
+```c https://github.com/MoAttic/RageWarsDecomp/blob/6ff5531/Source/Menu/Gfx/combine.c#L530-L534 Combine_DrawClippedQuad
 if (left < clipLeft) {
     horizontalClipDelta = scaleClip_gfxDrawclippedgradientquad(
         rightU - leftU, ((f32) (clipLeft - left) / rectangleWidth));
 ```
 
-root cause: boot enables the n64 fpu divide-by-zero trap (`osSetFpcCsr`, bit `0x400`), so `1 / -0.0f` stops the thread. gating menu input on transition mode `3` and skipping `rectangleWidth <= 0.0f` prevents it.
+boot unmasks the n64 fpu divide-by-zero trap (`osSetFpcCsr`, bit `0x400`), so `1 / -0.0f` stops the thread. gating input on transition mode `3` and skipping `rectangleWidth <= 0.0f` prevents it.
+
+## dead farness clamp
+
+`particleCameraScale` computes `farness` twice even though nothing reads the second value:
+
+```c https://github.com/MoAttic/RageWarsDecomp/blob/6ff5531/Include/Engine/particle.h#L148-L152 particleCameraScale
+scale = distFromCamera;
+farness = RW_MIN_LT(1.0f, RW_MAX_GT(0.0f, scale - PARTICLE_DEPTH_RAMP_START) / PARTICLE_DEPTH_RAMP_LENGTH);
+scale *= desc->scaling->nearScale + (desc->scaling->farScale - desc->scaling->nearScale) * farness;
+farness = RW_MAX_GT(0.0f, (distFromCamera - PARTICLE_DEPTH_RAMP_START) / PARTICLE_DEPTH_RAMP_LENGTH);
+scale *= 0.001f;
+```
+
+gcc 2.8.1 (`-O2 -ffast-math`) drops the dead store while holding `distFromCamera` live in `$f5` across 34 instructions; deleting the line changes 19 of 58 words. unstripped `-O0` rodata in `eu` (`0x14ef58`) and `eu-x` (`0x143f58`) still retains `"DistFromCamera >= 0.0f"`, `"pEffect"`, and `"pCamera"`.
+
+## actor flags endianness
+
+`Gobjinst_InitializePlacedActor` calls `Rumble_TestActorStateBit` before `Gobjinst_InitializeActor` sets `actor->flags`, passing the return value to an unused final argument:
+
+```c https://github.com/MoAttic/RageWarsDecomp/blob/6ff5531/Source/Engine/Instance/gobjinst.c#L2202-L2206 Gobjinst_InitializePlacedActor
+lookup = Rumble_TestActorStateBit(&g_world, actorStorage);
+Gobjinst_InitializeActor(actorStorage, placement->actorKind, placement->actorVariant, placement->actorId,
+    resource0, placement->ownerIndex == 0xFF ? -1 : placement->ownerIndex,
+    resource1, amount, *(CVector3 *)placement->vec4, placement->spawnFlags,
+    *(CVector3 *)placement->vec10, zero, lookup);
+```
+
+on `us-rev1` at poll 5922, stale bytes `32 4e 54 4d` sit in `actor->flags`: big-endian n64 reads bit `0x80000` set while little-endian pc reads it clear, running five extra `SetN64_GetPackSection` calls and one extra `SetN64_GetPackSectionSize` call. zeroing `actor->flags` removes the split.
+
+## compiler and 64 bit hazards
+
+`Scene_FindAlternateTriggerRange` and `Scene_FindActorTriggerRange` in `Source/Engine/scene.c` pass uninitialized locals as the first two arguments to `Defs_FindSortedGroupRange` while assigning them inside a comma expression in argument four. sn64 and gcc evaluate right-to-left and mask it; clang on aarch64 evaluates left-to-right and faults. `packMtx`, `GraphU64_PackFixedMatrix`, `Lighting_AccumulateVertexLighting`, and `Camera_AnimateViewColorsAndLight` cast negative `f32` values directly to `u32`, which wraps on mips `trunc.w.s` and x86_64 but saturates to `0` under arm64 `fcvtzu`.
+
+## cut and censored items
+
+`eu-x` exposes a three-way english, french, and italian language selector while leaving a spanish string table unreachable at rom offset `0x164738`. `de` (`nus-nrwd-0`) adds 183 censored rnc streams (`2,233` vs `2,050`), shifts sound data by `0x8bc` bytes, and replaces `"embryo destroyed"` (`0xcf3c4` in `us`) with `"roboter-fabrik zerstört"` (`0xcf72c`). european builds also keep seven leftover french text shards from turok 2 (`Leftover/EarlierBuild/Turok2Relics`), and `us` and `us-rev1` keep sn systems psy-q debug paths and symbol records (`CINEMA.CPP` and `TURRETAI.CPP`).
 
 [^1]: https://www.cbr.com/turok-rage-wars-rarest-n64-game/
