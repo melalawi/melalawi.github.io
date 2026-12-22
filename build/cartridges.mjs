@@ -27,11 +27,14 @@ export function mismatches(version, cart, readme) {
   const same = (what, values) => (new Set(values.map(([, v]) => JSON.stringify(v))).size > 1
     ? [`${version} ${what}: ${values.map(([source, v]) => `${source} ${JSON.stringify(v)}`).join(', ')}`]
     : []);
+  const cartId = cart.cartridge_id || cart.id;
+  const fnCount = Number.isInteger(cart.functions.exact) ? cart.functions.exact : cart.functions.matched;
+  const codeCount = Number.isInteger(cart.code.exact) ? cart.code.exact : cart.code.matched;
   return [
-    ...same('cartridge', [['progress', cart.id], ['README', readme.id]]),
-    ...same('matched fn', [['progress', cart.functions.matched], ['README', readme.functions && readme.functions[0]]]),
+    ...same('cartridge', [['progress', cartId], ['README', readme.id]]),
+    ...same('matched fn', [['progress', fnCount], ['README', readme.functions && readme.functions[0]]]),
     ...same('total fn', [['progress', cart.functions.total], ['README', readme.functions && readme.functions[1]]]),
-    ...same('matched bytes', [['progress', cart.code.matched], ['README', readme.code && readme.code[0]]]),
+    ...same('matched bytes', [['progress', codeCount], ['README', readme.code && readme.code[0]]]),
     ...same('total bytes', [['progress', cart.code.total], ['README', readme.code && readme.code[1]]]),
   ];
 }
@@ -63,7 +66,8 @@ export async function cartridgeId(game, fetchText) {
     return cart ? mismatches(version, cart, readme.get(version)) : [`${version}: progress.json has no cart`];
   });
   if (problems.length) throw new Error(`${game.repo} totals disagree:\n${problems.join('\n')}`);
-  return carts.find((c) => c.version === game.default).id;
+  const def = carts.find((c) => c.version === game.default);
+  return def.cartridge_id || def.id;
 }
 
 export async function fetchText(url) {
