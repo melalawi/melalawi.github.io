@@ -97,7 +97,7 @@ test('attic lists cake unbake then archive as the last row; the archive lists co
   assert.ok(side.indexOf('>cake unbake<') < side.indexOf('>archive<'));
   const archive = out.get('attic/archive/index.html');
   assert.match(archive, /<img class="icon" src="\/i.png" alt="" width="20" height="20"><span><strong>Ext<\/strong>/);
-  assert.ok(archive.includes('2015 · <a href="https://example.test/ext">source</a>'));
+  assert.ok(archive.includes('2015, <a href="https://example.test/ext">source</a>'));
   assert.ok(!/defunct|for fun/.test(attic + archive));
 });
 

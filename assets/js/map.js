@@ -66,7 +66,7 @@ async function source(key, load, draw) {
 }
 
 const unavailable = (box, repo) => {
-  box.innerHTML = `<p class="status">unavailable right now · <a href="https://github.com/${repo}">source</a></p>`;
+  box.innerHTML = `<p class="status">unavailable right now, <a href="https://github.com/${repo}">source</a></p>`;
 };
 
 // Per section: the checked carts of the progress.json on screen, and whether its figure has neared the screen.
@@ -308,13 +308,13 @@ function bind(section) {
       }
     }
     map.classList.add('lit');
-    readout.textContent = `${fn[0]} · ${about(fn)} · ${fn[3]} B · ${hex(fn[4])}`;
+    readout.textContent = `${fn[0]} | ${about(fn)} | ${fn[3]} B | ${hex(fn[4])}`;
     mark(el || byFn.get(f)[0]);
   }
 
   // What the readout names after the function: its file and match.
   function about(fn) {
-    return `${fn[1] >= 0 ? data.units[fn[1]].split('/').pop() : 'asm'} · ${fn[2]} %`;
+    return `${fn[1] >= 0 ? data.units[fn[1]].split('/').pop() : 'asm'} | ${fn[2]} %`;
   }
 
   function facts(f) {

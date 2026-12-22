@@ -12,7 +12,7 @@
   "games": [
     {
       "id": "nrw",
-      "repo": "AbuN64/ragewars-decomp",
+      "repo": "MoAttic/RageWarsDecomp",
       "wiki": "https://en.wikipedia.org/wiki/Turok:_Rage_Wars",
       "versions": [
         "us-rev1",
@@ -25,7 +25,7 @@
     },
     {
       "id": "nbx",
-      "repo": "AbuN64/battletanx-decomp",
+      "repo": "MoAttic/BattleTanxDecomp",
       "wiki": "https://en.wikipedia.org/wiki/BattleTanx",
       "versions": [
         "us"

@@ -170,32 +170,32 @@ export function specHtml(cart) {
   return `<dl class="spec">${rows}</dl>`;
 }
 
-// Standardized four-stage decompilation process: Map, Data, Blobs, Code.
+// Standardized four-stage decompilation phases: Blobs, Map, Data, Code.
 export const DECOMP_STAGES = [
-  { number: 1, id: 'map', name: 'Stage 1 Map', label: 'Map', goal: 'Function map to near 100% while decompiling as we go.' },
-  { number: 2, id: 'data', name: 'Stage 2 Data', label: 'Data', goal: 'Data alongside code until data hits 100%.' },
-  { number: 3, id: 'blobs', name: 'Stage 3 Blobs', label: 'Blobs', goal: 'Blobs alongside code until blobs hit 100%.' },
-  { number: 4, id: 'code', name: 'Stage 4 Code', label: 'Code', goal: 'Remaining code to 100%.' },
+  { number: 0, id: 'blobs', name: 'Phase 0 Blobs', label: 'Blobs', goal: 'Catalog and decode cartridge blobs first.' },
+  { number: 1, id: 'map', name: 'Phase 1 Map', label: 'Map', goal: 'Split and map every function in the ROM.' },
+  { number: 2, id: 'data', name: 'Phase 2 Data', label: 'Data', goal: 'Match data tables alongside code until data hits 100%.' },
+  { number: 3, id: 'code', name: 'Phase 3 Code', label: 'Code', goal: 'Match all remaining functions to 100%.' },
 ];
 
-// Derive each stage's state (done, active, pending) and compact metric from a schema 2 cart.
+// Derive each phase's state (done, active, pending) and compact metric from a schema 2 cart.
 export function decompStages(cart) {
   const mappedBytes = cart.header.bytes + cart.code.total + cart.data.total + cart.blobs.total;
   const mappedRatio = cart.romSize > 0 ? mappedBytes / cart.romSize : 0;
-  const dataComplete = cart.data.total > 0 && cart.data.matched >= cart.data.total;
-  const blobsComplete = cart.blobs.total > 0 && cart.blobs.decoded >= cart.blobs.total;
-  const codeComplete = cart.code.total > 0 && cart.code.matched >= cart.code.total;
-  const mapDone = cart.functions.total > 0 && (cart.functions.matched >= cart.functions.total || mappedRatio >= 0.95 || dataComplete || blobsComplete || codeComplete);
+  const blobsDone = cart.blobs.total === 0 || cart.blobs.decoded >= cart.blobs.total;
+  const dataDone = cart.data.total === 0 || cart.data.matched >= cart.data.total;
+  const codeDone = cart.code.total > 0 && cart.code.matched >= cart.code.total;
+  const mapDone = cart.functions.total > 0 && (cart.functions.matched >= cart.functions.total || mappedRatio >= 0.95 || dataDone || codeDone);
   const doneById = {
+    blobs: blobsDone,
     map: mapDone,
-    data: mapDone && (cart.data.total === 0 || cart.data.matched >= cart.data.total),
-    blobs: mapDone && (cart.blobs.total === 0 || cart.blobs.decoded >= cart.blobs.total),
-    code: mapDone && codeComplete,
+    data: mapDone && dataDone,
+    code: mapDone && codeDone,
   };
   const detailById = {
+    blobs: cart.blobs.total ? percentOf(cart.blobs.decoded, cart.blobs.total) : 'n/a',
     map: `${n(cart.functions.total)} fns`,
     data: cart.data.total ? percentOf(cart.data.matched, cart.data.total) : 'n/a',
-    blobs: cart.blobs.total ? percentOf(cart.blobs.decoded, cart.blobs.total) : 'n/a',
     code: cart.code.total ? percentOf(cart.code.matched, cart.code.total) : '0.0 %',
   };
   let activeAssigned = false;

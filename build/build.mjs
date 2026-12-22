@@ -111,8 +111,8 @@ function romSection(game, cart) {
 }
 
 function archiveEntry({ data }) {
-  const links = (data.links || []).map((l) => `<a href="${escapeHtml(l.href)}">${escapeHtml(l.label)}</a>`).join(' · ');
-  return `<li><img class="icon" src="${escapeHtml(data.icon)}" alt="" width="20" height="20"><span><strong>${escapeHtml(data.title)}</strong><span class="note">${escapeHtml(data.years)}${links ? ` · ${links}` : ''}</span></span></li>`;
+  const links = (data.links || []).map((l) => `<a href="${escapeHtml(l.href)}">${escapeHtml(l.label)}</a>`).join(', ');
+  return `<li><img class="icon" src="${escapeHtml(data.icon)}" alt="" width="20" height="20"><span><strong>${escapeHtml(data.title)}</strong><span class="note">${escapeHtml(data.years)}${links ? `, ${links}` : ''}</span></span></li>`;
 }
 
 // The index beside every page: the site entries in fixed order (the title links home), each with its own sections nested under it.
