@@ -1,8 +1,12 @@
 // Cake unbake data and markup for the page script, which fetches each repo's published progress.json from main on every
 // visit. Pure: no DOM, no fetch, so the tests run it in node.
-//   progress.json   {schema:2, carts:[{id, version, rom_size, code:{matched,total}, data:{matched,total},
-//                     blobs:{decoded,total}, header:{bytes, pi:{release,page_size,pulse_width,latency}, clock_rate,
-//                     entry_point, release, crc1, crc2, name, game_id, country, version}, functions:{matched,total}}]}
+//   progress.json   {schema:2, carts:[{id, cartridge_id, version, rom_size, code:{exact,fuzzy,total},
+//                     data:{exact,fuzzy,total}, blobs:{decoded,total}, functions:{exact,fuzzy,total},
+//                     header:{bytes, pi:{release,page_size,pulse_width,latency}, clock_rate, entry_point, release,
+//                     crc1, crc2, name, game_id, country, version}}]}
+//                   The repo READMEs are written from the same file, and every number, percent and bar here follows
+//                   their rules: exact counts as done, fuzzy is shown after it, percents are cut (never rounded) at two
+//                   decimals. A disc names its cartridge in `id`, a cartridge in `cartridge_id`.
 //                   The parts (header block, code, data, blobs) never add up to more than rom_size; what they leave is
 //                   simply not covered. A disc cart has "kind":"disc" and header {kind:"elf", bytes, entry_point, name,
 //                   game_id, country, release, sections, segments}; its rom_size is the program's byte size. `header` is the header block's byte count (cartridge header and boot code)
@@ -14,7 +18,6 @@
 //                   not drawn, their bytes are unknown. Anything but schema 2 is rejected.
 //   <path>          the C file at main; a function's source is its text from `line` to its closing brace
 //   progress.json may also carry `docs`, the folder of the map files below (default `docs`, read by docsFolder)
-//   a cart may nest its parts under `partition` (the unbake report form): flatProgress turns it into the flat cart
 
 export const BYTES_PER_ROW = 16384;
 const SEPARATED = 0.006;
@@ -25,21 +28,6 @@ export function rawUrl(repo, path) {
 
 export function sourceUrls(repo) {
   return { progress: rawUrl(repo, 'progress.json') };
-}
-
-// A cart that nests its parts under `partition` (partition.{header, code, data, blob} with `bytes`, and `matched` or
-// `decoded`, as `unbake report` writes it) as the flat cart. A flat cart stays as it is.
-export function flatCart(cart) {
-  const part = cart && cart.partition;
-  if (!part || typeof part !== 'object') return cart;
-  const sized = (row) => (row && typeof row === 'object' ? { matched: row.matched, total: row.bytes } : row);
-  const blob = part.blob && typeof part.blob === 'object' ? { decoded: part.blob.decoded, total: part.blob.bytes } : undefined;
-  return { id: cart.id, version: cart.version, rom_size: cart.rom_size, functions: cart.functions, code: sized(part.code), data: sized(part.data), blobs: blob, header: part.header };
-}
-
-// A progress document with every cart flat, for parseProgress and the totals check.
-export function flatProgress(progress) {
-  return progress && Array.isArray(progress.carts) ? { ...progress, carts: progress.carts.map(flatCart) } : progress;
 }
 
 export function escapeHtml(value) {
@@ -62,8 +50,44 @@ const whole = (value, what) => {
 };
 const bucket = (row, what) => {
   if (!row || typeof row !== 'object') throw new TypeError(`progress.json: ${what} is missing`);
-  return { matched: whole(row.matched, `${what}.matched`), total: whole(row.total, `${what}.total`) };
+  const out = { exact: whole(row.exact, `${what}.exact`), fuzzy: whole(row.fuzzy, `${what}.fuzzy`), total: whole(row.total, `${what}.total`) };
+  if (out.exact + out.fuzzy > out.total) throw new TypeError(`progress.json: ${what} exact and fuzzy are over total`);
+  return out;
 };
+
+// The percent the READMEs print: cut at two decimals, never rounded up; nothing of nothing is 0.
+export function floorPct(part, total) {
+  return total ? Math.floor((10000 * part) / total) / 100 : 0;
+}
+
+// "7.50% (~14.78%)": the exact share, then the share with fuzzy when it differs.
+export function progressText({ done, reach, total }) {
+  const exact = pct(floorPct(done, total));
+  const fuzzy = pct(floorPct(reach, total));
+  return exact === fuzzy ? exact : `${exact} (~${fuzzy})`;
+}
+
+// One bar: the exact share, then the fuzzy share after it, on an empty track.
+export function meterHtml({ done, reach, total }) {
+  const exact = floorPct(done, total);
+  const fuzzy = floorPct(reach, total) - exact;
+  return `<span class="meter" aria-hidden="true"><i class="exact" style="width:${pct(exact)}"></i><i class="fuzzy" style="width:${pct(fuzzy)}"></i></span>`;
+}
+
+// The cartridge a cart is: a disc's `id`, a cartridge's `cartridge_id`.
+export function cartName(cart) {
+  const name = cart.kind === 'disc' ? cart.id : cart.cartridge_id;
+  if (typeof name !== 'string' || !name) throw new TypeError(`progress.json: ${cart.version} names no cartridge`);
+  return name;
+}
+
+const counted = (bucket_) => ({ done: bucket_.exact, reach: bucket_.exact + bucket_.fuzzy, total: bucket_.total });
+
+// Bytes of the whole ROM: the header block, exact code and data and decoded blobs are done.
+export function romProgress(cart) {
+  const done = cart.header.bytes + cart.code.exact + cart.data.exact + cart.blobs.decoded;
+  return { done, reach: done + cart.code.fuzzy + cart.data.fuzzy, total: cart.romSize };
+}
 
 // The carts of progress.json by version code, checked, for the versions the page lists. The ROM's parts must fit in it:
 // header block + code + data + blobs never exceed rom_size, and decoded blobs never exceed their total.
@@ -84,7 +108,7 @@ export function parseProgress(progress, versions) {
     if (code.total + data.total + total + head.bytes > romSize) throw new TypeError(`progress.json: ${cart.version} parts are over rom_size`);
     byVersion.set(cart.version, {
       version: String(cart.version),
-      id: String(cart.id),
+      id: cartName(cart),
       romSize,
       code,
       data,
@@ -97,6 +121,21 @@ export function parseProgress(progress, versions) {
     if (!byVersion.has(version)) throw new Error(`progress.json has no cart for ${version}`);
     return byVersion.get(version);
   });
+}
+
+// The README's "all" row: every version of the repo added up.
+export function allProgress(progress) {
+  const carts = parseProgress(progress, Array.isArray(progress?.carts) ? progress.carts.map((cart) => cart.version) : []);
+  const sum = { done: 0, reach: 0, total: 0 };
+  for (const cart of carts) {
+    const one = romProgress(cart);
+    for (const key of Object.keys(sum)) sum[key] += one[key];
+  }
+  return sum;
+}
+
+export function summaryHtml(sum) {
+  return `<p class="summary"><b>${progressText(sum)}</b> ${n(sum.done)} of ${n(sum.total)} bytes</p>${meterHtml(sum)}`;
 }
 
 // The header fields of a disc's program (an ELF), checked the same way: no pi, crc or clock rate.
@@ -149,24 +188,27 @@ function header(row, version) {
   };
 }
 
-// The numbers of one version: the ROM first (everything matched, decoded or the header block, of its size), its parts
-// under it (depth 1, the last one marked) and then the functions. What the parts do not cover is not a row.
+// The numbers of one version, as its README counts them: the ROM first (exact, decoded and the header block, of its
+// size), its parts under it (depth 1, the last one marked) and then the functions. What the parts do not cover is not a
+// row. Every row but the header's carries the progress its percent and bar show.
 export function specRows(cart) {
   const bytes = (value) => `${n(value)} bytes`;
-  const of = (matched, total) => `${n(matched)} / ${bytes(total)}`;
-  const sure = cart.code.matched + cart.data.matched + cart.blobs.decoded + cart.header.bytes;
+  const row = (name, progress, depth, unit = bytes) => [name, `${n(progress.done)} / ${unit(progress.total)}`, depth, progress];
   return [
-    ['rom', of(sure, cart.romSize), 0],
-    ['header', bytes(cart.header.bytes), 1],
-    ['code', of(cart.code.matched, cart.code.total), 1],
-    ['data', of(cart.data.matched, cart.data.total), 1],
-    ['blobs', of(cart.blobs.decoded, cart.blobs.total), 2],
-    ['functions', `${n(cart.functions.matched)} / ${n(cart.functions.total)}`, 0],
+    row('rom', romProgress(cart), 0),
+    ['header', bytes(cart.header.bytes), 1, null],
+    row('code', counted(cart.code), 1),
+    row('data', counted(cart.data), 1),
+    row('blobs', { done: cart.blobs.decoded, reach: cart.blobs.decoded, total: cart.blobs.total }, 2),
+    row('functions', counted(cart.functions), 0, n),
   ];
 }
 
 export function specHtml(cart) {
-  const rows = specRows(cart).map(([k, v, depth]) => `<div${depth ? ` class="branch${depth > 1 ? ' last' : ''}"` : ''}><dt>${k}</dt><dd>${e(v)}</dd></div>`).join('');
+  const rows = specRows(cart).map(([k, v, depth, progress]) => {
+    const extra = progress ? ` <span class="share">${progressText(progress)}</span>${meterHtml(progress)}` : '';
+    return `<div${depth ? ` class="branch${depth > 1 ? ' last' : ''}"` : ''}><dt>${k}</dt><dd>${e(v)}${extra}</dd></div>`;
+  }).join('');
   return `<dl class="spec">${rows}</dl>`;
 }
 
@@ -183,9 +225,10 @@ export function decompStages(cart) {
   const mappedBytes = cart.header.bytes + cart.code.total + cart.data.total + cart.blobs.total;
   const mappedRatio = cart.romSize > 0 ? mappedBytes / cart.romSize : 0;
   const blobsDone = cart.blobs.total === 0 || cart.blobs.decoded >= cart.blobs.total;
-  const dataDone = cart.data.total === 0 || cart.data.matched >= cart.data.total;
-  const codeDone = cart.code.total > 0 && cart.code.matched >= cart.code.total;
-  const mapDone = cart.functions.total > 0 && (cart.functions.matched >= cart.functions.total || mappedRatio >= 0.95 || dataDone || codeDone);
+  const dataDone = cart.data.total === 0 || cart.data.exact >= cart.data.total;
+  const codeDone = cart.code.total > 0 && cart.code.exact >= cart.code.total;
+  const mapDone = cart.functions.total > 0 && (cart.functions.exact + cart.functions.fuzzy >= cart.functions.total || mappedRatio >= 0.95 || dataDone || codeDone);
+  const exactShare = (done, total) => `${floorPct(done, total).toFixed(2)} %`;
   const doneById = {
     blobs: blobsDone,
     map: mapDone,
@@ -193,10 +236,10 @@ export function decompStages(cart) {
     code: mapDone && codeDone,
   };
   const detailById = {
-    blobs: cart.blobs.total ? percentOf(cart.blobs.decoded, cart.blobs.total) : 'n/a',
+    blobs: cart.blobs.total ? exactShare(cart.blobs.decoded, cart.blobs.total) : 'n/a',
     map: `${n(cart.functions.total)} fns`,
-    data: cart.data.total ? percentOf(cart.data.matched, cart.data.total) : 'n/a',
-    code: cart.code.total ? percentOf(cart.code.matched, cart.code.total) : '0.0 %',
+    data: cart.data.total ? exactShare(cart.data.exact, cart.data.total) : 'n/a',
+    code: exactShare(cart.code.exact, cart.code.total),
   };
   let activeAssigned = false;
   return DECOMP_STAGES.map((stage) => {
@@ -278,16 +321,16 @@ export function breakdownHtml(cart) {
 // ROM and how much of it is done.
 export function partRows(cart, name) {
   if (name === 'header') return headerRows(cart.header);
-  const [done, total, verb] = {
-    code: [cart.code.matched, cart.code.total, 'matched'],
-    data: [cart.data.matched, cart.data.total, 'matched'],
-    blobs: [cart.blobs.decoded, cart.blobs.total, 'decoded'],
+  const [progress, verb] = {
+    code: [counted(cart.code), 'matched'],
+    data: [counted(cart.data), 'matched'],
+    blobs: [{ done: cart.blobs.decoded, reach: cart.blobs.decoded, total: cart.blobs.total }, 'decoded'],
   }[name];
   return [
-    ['size', `${n(total)} bytes`],
-    ['share of rom', percentOf(total, cart.romSize)],
-    [verb, `${n(done)} bytes`],
-    [`${verb} share`, total ? pct((done / total) * 100) : pct(0)],
+    ['size', `${n(progress.total)} bytes`],
+    ['share of rom', percentOf(progress.total, cart.romSize)],
+    [verb, `${n(progress.done)} bytes`],
+    [`${verb} share`, progressText(progress)],
   ];
 }
 

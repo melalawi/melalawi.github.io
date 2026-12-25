@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { flatProgress, docsFolder, anchorId, versionFromHash, state, detailHtml, figureInner, functionLines, highlightC, legend, sourceUrl, mapData, mapHtml, parseMap, parseProgress, sourceUrls, specRows, specHtml, tabsHtml, breakdownHtml, headerRows, partRows, mapUrl, percentOf, DECOMP_STAGES, decompStages, stagesHtml } from '../assets/js/cake.js';
-import { maps, mapTwo, nest, progress, progressDisc, progressTwo } from './fixtures.mjs';
+import { allProgress, floorPct, progressText, summaryHtml, docsFolder, anchorId, versionFromHash, state, detailHtml, figureInner, functionLines, highlightC, legend, sourceUrl, mapData, mapHtml, parseMap, parseProgress, sourceUrls, specRows, specHtml, tabsHtml, breakdownHtml, headerRows, partRows, mapUrl, percentOf, DECOMP_STAGES, decompStages, stagesHtml } from '../assets/js/cake.js';
+import { maps, mapTwo, progress, progressDisc, progressTwo } from './fixtures.mjs';
 
 const layerBytes = (model, kind) => model.rows.flatMap((r) => r.slices)
   .filter((s) => (kind === 'unknown' ? s.f < 0 : s.f >= 0 && model.items[s.f].kind === kind))
@@ -15,8 +15,8 @@ test('parseProgress orders carts by the listed versions and carries the ROM size
   const [us, eu] = parseProgress(progress, ['us', 'eu']);
   assert.deepEqual(us, {
     version: 'us', id: 'NUS-NXXE-1', romSize: 131072,
-    code: { matched: 256, total: 832 }, data: { matched: 256, total: 256 }, blobs: { decoded: 4096, total: 6208 },
-    header: progress.carts[1].header, functions: { matched: 1234, total: 3 },
+    code: { exact: 256, fuzzy: 128, total: 832 }, data: { exact: 256, fuzzy: 0, total: 256 }, blobs: { decoded: 4096, total: 6208 },
+    header: progress.carts[1].header, functions: { exact: 2, fuzzy: 1, total: 3 },
   });
   assert.equal(eu.header.game_id, 'NXXP');
   assert.throws(() => parseProgress(progress, ['us', 'de']), /no cart for de/);
@@ -36,17 +36,18 @@ test('parseProgress rejects schema 1, parts over the ROM, a missing header and m
 
 test('spec rows: the ROM first, its parts under it, then functions; no fuzzy, unknown, platform or blob types', () => {
   const [us] = parseProgress(progress, ['us']);
-  assert.deepEqual(specRows(us), [
-    ['rom', '8,704 / 131,072 bytes', 0],
-    ['header', '4,096 bytes', 1],
-    ['code', '256 / 832 bytes', 1],
-    ['data', '256 / 256 bytes', 1],
-    ['blobs', '4,096 / 6,208 bytes', 2],
-    ['functions', '1,234 / 3', 0],
+  assert.deepEqual(specRows(us).map(([k, v, depth, p]) => [k, v, depth, p && progressText(p)]), [
+    ['rom', '8,704 / 131,072 bytes', 0, '6.64% (~6.73%)'],
+    ['header', '4,096 bytes', 1, null],
+    ['code', '256 / 832 bytes', 1, '30.76% (~46.15%)'],
+    ['data', '256 / 256 bytes', 1, '100.00%'],
+    ['blobs', '4,096 / 6,208 bytes', 2, '65.97%'],
+    ['functions', '2 / 3', 0, '66.66% (~100.00%)'],
   ]);
   const html = specHtml(us);
+  assert.match(html, /<dt>code<\/dt><dd>256 \/ 832 bytes <span class="share">30\.76% \(~46\.15%\)<\/span><span class="meter" aria-hidden="true"><i class="exact" style="width:30\.76%"><\/i><i class="fuzzy" style="width:15\.39%"><\/i><\/span><\/dd>/);
   assert.match(html, /^<dl class="spec"><div><dt>rom<\/dt>[\s\S]*<div class="branch"><dt>header<\/dt>[\s\S]*<div class="branch last"><dt>blobs<\/dt>[\s\S]*<div><dt>functions<\/dt>/);
-  assert.doesNotMatch(html, /<a |source|fuzzy|unknown|platform|identified|texture/);
+  assert.doesNotMatch(html, /<a |<dt>(source|fuzzy|unknown|platform|identified|texture)/);
 });
 
 test('tabs: one per version in the listed order, labelled by cartridge ID, only the selected one selected and focusable', () => {
@@ -223,20 +224,25 @@ test('a part of the bar opens one fact per row: size, share of the ROM, and how 
   assert.ok(rows.every(([, v]) => !/·|,\s[a-z]/.test(v)));
 });
 
-test('flatProgress turns a cart in the unbake form into the flat cart and leaves a flat cart as it is', () => {
-  const nested = { schema: 2, carts: progress.carts.map(nest) };
-  assert.deepEqual(flatProgress(nested).carts.map(({ id, version, rom_size: size, code, data, blobs, header, functions }) => ({ id, version, rom_size: size, code, data, blobs, header, functions })), progress.carts);
-  assert.deepEqual(parseProgress(flatProgress(nested), ['us', 'eu']), parseProgress(progress, ['us', 'eu']));
-  assert.equal(flatProgress(progress).carts[1], progress.carts[1]);
+test('percents are cut at two decimals as the READMEs cut them, never rounded up', () => {
+  assert.equal(floorPct(2418, 2669), 90.59);
+  assert.equal(floorPct(9999999, 10000000), 99.99);
+  assert.equal(floorPct(0, 0), 0);
+  assert.equal(progressText({ done: 706123, reach: 1315511, total: 8388608 }), '8.41% (~15.68%)');
 });
 
-test('a nested cart is checked as the flat cart is', () => {
-  const cart = nest(progress.carts[1]);
-  const read = (partition) => parseProgress(flatProgress({ schema: 2, carts: [{ ...cart, partition }] }), ['us']);
-  assert.throws(() => read({ ...cart.partition, code: undefined }), /code is missing/);
-  assert.throws(() => read({ ...cart.partition, blob: { bytes: 1, decoded: 2 } }), /decoded is over total/);
-  assert.throws(() => read({ ...cart.partition, header: undefined }), /header is malformed/);
-  assert.throws(() => read({ ...cart.partition, code: { bytes: 2 ** 20, matched: 1 } }), /parts are over rom_size/);
+test('the all versions line adds every cart of the repo and draws exact then fuzzy', () => {
+  const sum = allProgress(progress);
+  assert.deepEqual(sum, { done: 8704 + 4352, reach: 8832 + 4352, total: 131072 + 65536 });
+  assert.match(summaryHtml(sum), /^<p class="summary"><b>6\.64% \(~6\.70%\)<\/b> 13,056 of 196,608 bytes<\/p><span class="meter"/);
+});
+
+test('a cart without exact and fuzzy counts or a cartridge name is refused', () => {
+  const cart = progress.carts[1];
+  const read = (change) => parseProgress({ schema: 2, carts: [{ ...cart, ...change }] }, ['us']);
+  assert.throws(() => read({ code: { matched: 1, total: 2 } }), /code\.exact is not a count/);
+  assert.throws(() => read({ code: { exact: 2, fuzzy: 1, total: 2 } }), /over total/);
+  assert.throws(() => read({ cartridge_id: undefined }), /names no cartridge/);
 });
 
 test('a disc cart validates its ELF header and shows its fields as rows, with no cartridge fields', () => {
@@ -248,7 +254,7 @@ test('a disc cart validates its ELF header and shows its fields as rows, with no
     ['entry point', '0x00100008'], ['sections', '40'], ['segments', '3'],
   ]);
   assert.deepEqual(partRows(disc, 'header'), headerRows(disc.header));
-  assert.deepEqual(specRows(disc)[0], ['rom', '1,134 / 2,606,981 bytes', 0]);
+  assert.deepEqual(specRows(disc)[0].slice(0, 3), ['rom', '1,134 / 2,606,981 bytes', 0]);
   const cart = progressDisc.carts[0];
   const bad = (change) => parseProgress({ ...progressDisc, carts: [{ ...cart, ...change }] }, ['us']);
   assert.throws(() => bad({ kind: 'tape' }), /kind is unknown/);
@@ -283,42 +289,42 @@ test('decompStages declares the four standardized phases starting with Blobs and
   assert.deepEqual(
     decompStages(disc).map((s) => [s.id, s.state, s.detail]),
     [
-      ['blobs', 'active', '0.0 %'],
+      ['blobs', 'active', '0.00 %'],
       ['map', 'pending', '20 fns'],
-      ['data', 'pending', '2.0 %'],
-      ['code', 'pending', '10.0 %'],
+      ['data', 'pending', '2.00 %'],
+      ['code', 'pending', '10.00 %'],
     ],
   );
 
-  // Phase 2 Data active: blobs 100%, map complete, data at 99.7%, code 100%.
+  // Phase 2 Data active: blobs 100%, map complete, data at 99.69%, code 100%.
   const stage2Cart = {
     ...disc,
     romSize: 8388608,
     header: { ...disc.header, bytes: 20192 },
-    functions: { matched: 4355, total: 4355 },
-    data: { matched: 235940, total: 236664 },
+    functions: { exact: 4355, fuzzy: 0, total: 4355 },
+    data: { exact: 235940, fuzzy: 0, total: 236664 },
     blobs: { decoded: 6998140, total: 6998140 },
-    code: { matched: 1133540, total: 1133540 },
+    code: { exact: 1133540, fuzzy: 0, total: 1133540 },
   };
   assert.deepEqual(
     decompStages(stage2Cart).map((s) => [s.id, s.state, s.detail]),
     [
-      ['blobs', 'done', '100.0 %'],
+      ['blobs', 'done', '100.00 %'],
       ['map', 'done', '4,355 fns'],
-      ['data', 'active', '99.7 %'],
-      ['code', 'done', '100.0 %'],
+      ['data', 'active', '99.69 %'],
+      ['code', 'done', '100.00 %'],
     ],
   );
 
-  // Phase 0 Blobs active while map and data are already complete: blobs 66.0%, code 30.8%.
+  // Phase 0 Blobs active while map and data are already complete: blobs 65.97%, code 30.76% exact.
   const [us, eu] = parseProgress(progress, ['us', 'eu']);
   assert.deepEqual(
     decompStages(us).map((s) => [s.id, s.state, s.detail]),
     [
-      ['blobs', 'active', '66.0 %'],
+      ['blobs', 'active', '65.97 %'],
       ['map', 'done', '3 fns'],
-      ['data', 'done', '100.0 %'],
-      ['code', 'pending', '30.8 %'],
+      ['data', 'done', '100.00 %'],
+      ['code', 'pending', '30.76 %'],
     ],
   );
 
@@ -329,8 +335,8 @@ test('decompStages declares the four standardized phases starting with Blobs and
     [
       ['blobs', 'done', 'n/a'],
       ['map', 'done', '3 fns'],
-      ['data', 'done', '100.0 %'],
-      ['code', 'active', '66.7 %'],
+      ['data', 'done', '100.00 %'],
+      ['code', 'active', '66.66 %'],
     ],
   );
 
@@ -353,10 +359,10 @@ test('stagesHtml renders a compact horizontal four-phase timeline with aria-curr
   assert.match(html, /<\/ol>$/);
   const items = [...html.matchAll(/<li class="stage stage-(\w+)" data-stage="(\w+)"([^>]*)><span class="stage-dot" aria-hidden="true"><\/span><span class="stage-name">([^<]+)<\/span><span class="stage-meta">([^<]+)<\/span><\/li>/g)].map((m) => m.slice(1));
   assert.deepEqual(items.map(([st, id, , name, meta]) => [st, id, name, meta]), [
-    ['active', 'blobs', 'Phase 0 Blobs', '66.0 %'],
+    ['active', 'blobs', 'Phase 0 Blobs', '65.97 %'],
     ['done', 'map', 'Phase 1 Map', '3 fns'],
-    ['done', 'data', 'Phase 2 Data', '100.0 %'],
-    ['pending', 'code', 'Phase 3 Code', '30.8 %'],
+    ['done', 'data', 'Phase 2 Data', '100.00 %'],
+    ['pending', 'code', 'Phase 3 Code', '30.76 %'],
   ]);
   assert.equal((html.match(/aria-current="step"/g) || []).length, 1);
   assert.match(items[0][2], /aria-current="step"/);

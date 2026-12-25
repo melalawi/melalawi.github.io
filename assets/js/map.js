@@ -9,7 +9,7 @@
 // the neighbouring functions, shows what the function does and its C, and
 // links its source line on GitHub. A tap between slices or on a row's offset
 // picks the nearest slice in the nearest row, so the thinnest functions are reachable on a phone.
-import { anchorId, versionFromHash, breakdownHtml, detailHtml, figureInner, flatProgress, functionLines, partRows, docsFolder, mapUrl, parseMap, parseProgress, rawUrl, sourceUrl, sourceUrls, specHtml, stagesHtml, tabsHtml } from './cake.js';
+import { allProgress, anchorId, versionFromHash, breakdownHtml, detailHtml, figureInner, functionLines, partRows, docsFolder, mapUrl, parseMap, parseProgress, rawUrl, sourceUrl, sourceUrls, specHtml, stagesHtml, summaryHtml, tabsHtml } from './cake.js';
 
 const steppers = new Map();
 const fnDialog = document.getElementById('fn');
@@ -79,13 +79,24 @@ async function numbers(section) {
   const box = section.querySelector('.numbers');
   const end = await source(`cake:${repo}:progress`, () => fetched(sourceUrls(repo).progress), (text) => {
     const document_ = JSON.parse(text);
-    const carts = parseProgress(flatProgress(document_), versions);
+    const carts = parseProgress(document_, versions);
     docs.set(section, { carts, folder: docsFolder(document_) });
     render(section);
   });
   if (end === 'none') unavailable(box, repo);
   return end;
 }
+
+// The cake unbake page's line per ROM: the README's "all" row and its bar, from the same progress.json.
+async function summary(box) {
+  const { repo } = box.dataset;
+  const end = await source(`cake:${repo}:progress`, () => fetched(sourceUrls(repo).progress), (text) => {
+    box.innerHTML = summaryHtml(allProgress(JSON.parse(text)));
+  });
+  if (end === 'none') unavailable(box, repo);
+  box.dataset.live = end;
+}
+document.querySelectorAll('[data-summary]').forEach(summary);
 
 // The selected version's tabs, breakdown and spec rows, then its map once the figure was near the screen.
 function render(section) {

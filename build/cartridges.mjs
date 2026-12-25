@@ -1,16 +1,17 @@
 // Cartridge IDs and the totals check for the cake unbake page, read from each repo's published files at build time.
 //   progress.json (schema 2)      the cart of each version: its ID and the counts the page shows
-//   README.md                     per version: "| <v> (<cartridge ID>, ...) |" over its ROM tree: "├ code" and "functions" bars
+//   README.md                     per version: "<v> (<cartridge ID>, ...). ... SHA256 `...`" (alone or as a table head)
+//                                 over its "code" and "functions" bars
 // A cartridge ID is taken from progress.json and must equal the README's. Every total the page shows must equal
 // the README's, or the build fails and names each mismatch.
-import { flatCart, rawUrl } from '../assets/js/cake.js';
+import { cartName, rawUrl } from '../assets/js/cake.js';
 
 const count = (text) => Number(text.replace(/,/g, ''));
 
 // Per version in the README: { id, code: [matched, total], functions: [matched, total] }.
 export function parseReadme(text) {
   const entries = new Map();
-  const block = /\| ([\w.-]+) \(([A-Z0-9-]+),[^\n]*\|\n\|---\|\n\| <pre>([\s\S]*?)<\/pre>/g;
+  const block = /^(?:\| )?([\w.-]+) \(([A-Z0-9-]+),[^\n]*SHA256 `[^`\n]*`(?: \|\n\|---\|\n\| |\n)<pre>([\s\S]*?)<\/pre>/gm;
   for (const [, version, id, body] of text.matchAll(block)) {
     const pair = (label) => {
       const m = new RegExp(`<code>(?:[├└] )?${label}\\s+\\[[^\\]]*\\]\\s+[\\d.]+%\\s+(?:\\(~[\\d.]+%\\)\\s+)?([\\d,]+) of ([\\d,]+)`).exec(body);
@@ -27,14 +28,11 @@ export function mismatches(version, cart, readme) {
   const same = (what, values) => (new Set(values.map(([, v]) => JSON.stringify(v))).size > 1
     ? [`${version} ${what}: ${values.map(([source, v]) => `${source} ${JSON.stringify(v)}`).join(', ')}`]
     : []);
-  const cartId = cart.cartridge_id || cart.id;
-  const fnCount = Number.isInteger(cart.functions.exact) ? cart.functions.exact : cart.functions.matched;
-  const codeCount = Number.isInteger(cart.code.exact) ? cart.code.exact : cart.code.matched;
   return [
-    ...same('cartridge', [['progress', cartId], ['README', readme.id]]),
-    ...same('matched fn', [['progress', fnCount], ['README', readme.functions && readme.functions[0]]]),
+    ...same('cartridge', [['progress', cartName(cart)], ['README', readme.id]]),
+    ...same('matched fn', [['progress', cart.functions.exact], ['README', readme.functions && readme.functions[0]]]),
     ...same('total fn', [['progress', cart.functions.total], ['README', readme.functions && readme.functions[1]]]),
-    ...same('matched bytes', [['progress', codeCount], ['README', readme.code && readme.code[0]]]),
+    ...same('matched bytes', [['progress', cart.code.exact], ['README', readme.code && readme.code[0]]]),
     ...same('total bytes', [['progress', cart.code.total], ['README', readme.code && readme.code[1]]]),
   ];
 }
@@ -60,14 +58,14 @@ export async function cartridgeId(game, fetchText) {
     return id;
   }
   const readme = parseReadme(await get('README.md'));
-  const carts = progress.carts.map(flatCart);
+  const { carts } = progress;
   const problems = game.versions.flatMap((version) => {
     const cart = carts.find((c) => c.version === version);
     return cart ? mismatches(version, cart, readme.get(version)) : [`${version}: progress.json has no cart`];
   });
   if (problems.length) throw new Error(`${game.repo} totals disagree:\n${problems.join('\n')}`);
   const def = carts.find((c) => c.version === game.default);
-  return def.cartridge_id || def.id;
+  return cartName(def);
 }
 
 export async function fetchText(url) {

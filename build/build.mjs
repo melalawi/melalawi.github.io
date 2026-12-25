@@ -148,8 +148,9 @@ export function renderSite(content) {
     'attic/cake-unbake/index.html',
     page('/attic/cake-unbake/', cake.data.title, `<p class="back"><a href="/attic/">attic</a></p>
 ${heading(cake.data.title)}
-<ul class="projects">${site.games.map((game) => `<li><a href="${gameUrl(game)}"><strong>${escapeHtml(cartridges[game.id].toLowerCase())}</strong></a></li>`).join('\n')}</ul>
-<script>const moved = ${JSON.stringify(moved)}; const hash = location.hash.slice(1).toLowerCase(); for (const [repo, url] of Object.entries(moved)) if (hash.startsWith(repo + '-')) location.replace(url + location.hash);</script>`),
+<ul class="projects">${site.games.map((game) => `<li><a href="${gameUrl(game)}"><strong>${escapeHtml(cartridges[game.id].toLowerCase())}</strong></a><div class="project-progress" data-summary data-repo="${escapeHtml(game.repo)}"><p class="status">loading…</p></div></li>`).join('\n')}</ul>
+<script>const moved = ${JSON.stringify(moved)}; const hash = location.hash.slice(1).toLowerCase(); for (const [repo, url] of Object.entries(moved)) if (hash.startsWith(repo + '-')) location.replace(url + location.hash);</script>
+<script type="module" src="/js/map.js"></script>`),
   );
   for (const game of site.games) {
     out.set(

@@ -12,17 +12,19 @@ const header = (bytes, id, version) => ({
   crc1: 0x12345678, crc2: 0x9abcdef0, name: 'Example Game', game_id: id, country: 'North America', version,
 });
 
+const bytes = (exact, fuzzy, total) => ({ exact, fuzzy, total });
+
 export const progress = {
   schema: 2,
   carts: [
     {
-      id: 'NUS-NXXP-0', version: 'eu', rom_size: 65536,
-      code: { matched: 256, total: 256 }, data: { matched: 0, total: 0 }, functions: { matched: 1, total: 1 },
+      id: 'NXXP', cartridge_id: 'NUS-NXXP-0', version: 'eu', rom_size: 65536,
+      code: bytes(256, 0, 256), data: bytes(0, 0, 0), functions: bytes(1, 0, 1),
       blobs: { decoded: 0, total: 0 }, header: header(4096, 'NXXP', 0),
     },
     {
-      id: 'NUS-NXXE-1', version: 'us', rom_size: 131072,
-      code: { matched: 256, total: 832 }, data: { matched: 256, total: 256 }, functions: { matched: 1234, total: 3 },
+      id: 'NXXE', cartridge_id: 'NUS-NXXE-1', version: 'us', rom_size: 131072,
+      code: bytes(256, 128, 832), data: bytes(256, 0, 256), functions: bytes(2, 1, 3),
       blobs: { decoded: 4096, total: 6208 }, header: header(4096, 'NXXE', 1),
     },
   ],
@@ -61,8 +63,8 @@ export const progressTwo = {
   schema: 2,
   carts: [
     {
-      id: 'NUS-NBTE-0', version: 'us', rom_size: 65536,
-      code: { matched: 128, total: 192 }, data: { matched: 64, total: 64 }, functions: { matched: 2, total: 3 },
+      id: 'NBTE', cartridge_id: 'NUS-NBTE-0', version: 'us', rom_size: 65536,
+      code: bytes(128, 0, 192), data: bytes(64, 0, 64), functions: bytes(2, 0, 3),
       blobs: { decoded: 0, total: 0 }, header: header(4096, 'NBTE', 0),
     },
   ],
@@ -77,26 +79,13 @@ export const mapTwo = {
   spans: { data: [[0x1200, 0x1240]], platform: [[0, 0x1000]] },
 };
 
-// A cart in the unbake form (`unbake report`): the parts nested under `partition`, each with its `bytes`.
-export const nest = ({ id, version, rom_size: romSize, code, data, blobs, header: head, functions }) => ({
-  id, version, rom_size: romSize, functions,
-  partition: {
-    header: head,
-    code: { bytes: code.total, matched: code.matched },
-    data: { bytes: data.total, matched: data.matched },
-    blob: { bytes: blobs.total, decoded: blobs.decoded, states: {} },
-    linker_fill: { bytes: 0 },
-    unknown: { bytes: romSize - head.bytes - code.total - data.total - blobs.total },
-  },
-});
-
 // A disc: the program (ELF) of SLUS-20090 as the one cart, header fields of an ELF and no pi, crc or clock rate.
 export const progressDisc = {
   schema: 2,
   carts: [
     {
       id: 'SLUS-20090', version: 'us', kind: 'disc', rom_size: 2606981,
-      code: { matched: 100, total: 1000 }, data: { matched: 10, total: 500 }, functions: { matched: 2, total: 20 },
+      code: bytes(100, 0, 1000), data: bytes(10, 0, 500), functions: bytes(2, 0, 20),
       blobs: { decoded: 0, total: 2000 },
       header: { kind: 'elf', bytes: 1024, entry_point: 0x100008, name: 'TIMESPLITTERS', game_id: 'SLUS-20090', country: 'North America', release: '2.00', sections: 40, segments: 3 },
     },

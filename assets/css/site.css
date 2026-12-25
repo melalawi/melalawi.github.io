@@ -350,6 +350,50 @@ a {
   color: var(--color-accent-press);
 }
 
+.project-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-bottom: var(--space-3);
+}
+
+.summary {
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+.summary b {
+  font-weight: 400;
+  color: var(--color-text);
+}
+
+/* Progress: one thin bar, the exact share then the fuzzy share, in the memory map's own colours */
+.meter {
+  display: flex;
+  height: 0.5rem;
+  overflow: hidden;
+  background: var(--heat-none);
+}
+
+.meter i.exact {
+  background: var(--heat-exact);
+}
+
+.meter i.fuzzy {
+  background: var(--heat-fuzzy-high);
+}
+
+.spec .share {
+  margin-left: var(--space-3);
+  color: var(--color-text-muted);
+}
+
+.spec .meter {
+  margin: 0.2em 0;
+}
+
 /* Blog */
 .posts {
   display: flex;
@@ -450,7 +494,8 @@ a {
   gap: var(--space-2);
 }
 
-.rom .status {
+.rom .status,
+.project-progress .status {
   font-family: var(--font-family-mono);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);

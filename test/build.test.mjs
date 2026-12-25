@@ -68,7 +68,8 @@ test('cake unbake lists one page per ROM by cartridge ID, nests them in the inde
   const out = render();
   const list = out.get('attic/cake-unbake/index.html');
   const main = list.split('<main')[1];
-  assert.match(main, /<ul class="projects"><li><a href="\/attic\/cake-unbake\/one\/"><strong>nus-nxxe-1<\/strong><\/a><\/li><\/ul>/);
+  assert.match(main, /<ul class="projects"><li><a href="\/attic\/cake-unbake\/one\/"><strong>nus-nxxe-1<\/strong><\/a><div class="project-progress" data-summary data-repo="Org\/game-one"><p class="status">loading…<\/p><\/div><\/li><\/ul>/);
+  assert.match(main, /<script type="module" src="\/js\/map\.js"><\/script>/);
   assert.ok(!main.includes('class="rom"'));
   assert.match(main, /const moved = \{"game-one":"\/attic\/cake-unbake\/one\/"\}/);
   const side = out.get('attic/cake-unbake/one/index.html').split('<main')[0];
@@ -220,9 +221,9 @@ test('a game whose repo has no schema 2 progress.json on main is left out of the
   const real = JSON.parse(await readFile(join(ROOT, 'site.json'), 'utf8'));
   const [first, second] = real.games;
   const id = (v) => `NUS-NXXE-${v.length}`;
-  const doc = { ...fixture, carts: first.versions.map((v) => ({ ...fixture.carts[1], version: v, id: id(v) })), map: { ...fixture.map, version: first.default } };
+  const doc = { ...fixture, carts: first.versions.map((v) => ({ ...fixture.carts[1], version: v, cartridge_id: id(v) })), map: { ...fixture.map, version: first.default } };
   const fmt = (n) => n.toLocaleString('en-US');
-  const readme = doc.carts.map((c) => `| ${c.version} (${c.id}, North America). SHA256 \`x\` |\n|---|\n| <pre><code>code      [█░░░]  50.00%  ${fmt(c.code.matched)} of ${fmt(c.code.total)}</code><br><code>functions [█░░░]  50.00%  ${fmt(c.functions.matched)} of ${fmt(c.functions.total)}</code></pre> |\n`).join('\n');
+  const readme = doc.carts.map((c) => `| ${c.version} (${c.cartridge_id}, North America). SHA256 \`x\` |\n|---|\n| <pre><code>code      [█░░░]  50.00%  ${fmt(c.code.exact)} of ${fmt(c.code.total)}</code><br><code>functions [█░░░]  50.00%  ${fmt(c.functions.exact)} of ${fmt(c.functions.total)}</code></pre> |\n`).join('\n');
   const fetchSource = async (url) => {
     const [, repo, path] = /githubusercontent\.com\/(.+?\/.+?)\/main\/(.+)$/.exec(url);
     if (repo !== first.repo) throw Object.assign(new Error(`${url}: HTTP 404`), { status: 404 });
@@ -265,7 +266,7 @@ test('a game whose repo has a README but no schema 2 progress.json on main keeps
     for (const game of real.games) {
       const html = await readFile(join(outDir, `attic/cake-unbake/${game.id}/index.html`), 'utf8');
       assert.ok(html.includes(`data-repo="${game.repo}"`), game.id);
-      assert.ok(list.includes(`<li><a href="/attic/cake-unbake/${game.id}/"><strong>nus-nxxe-9</strong></a></li>`), game.id);
+      assert.ok(list.includes(`<li><a href="/attic/cake-unbake/${game.id}/"><strong>nus-nxxe-9</strong></a><div class="project-progress"`), game.id);
       assert.ok(list.includes(`"${game.repo.split('/').pop().toLowerCase()}":"/attic/cake-unbake/${game.id}/"`), game.id);
     }
   } finally {
