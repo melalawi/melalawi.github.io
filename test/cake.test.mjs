@@ -15,7 +15,8 @@ test('parseProgress orders carts by the listed versions and carries the ROM size
   const [us, eu] = parseProgress(progress, ['us', 'eu']);
   assert.deepEqual(us, {
     version: 'us', id: 'NUS-NXXE-1', romSize: 131072,
-    code: { exact: 256, fuzzy: 128, total: 832 }, data: { exact: 256, fuzzy: 0, total: 256 }, blobs: { decoded: 4096, total: 6208 },
+    code: { exact: 256, fuzzy: 128, total: 832 }, data: { exact: 256, fuzzy: 0, total: 256, packed: { exact: 0, total: 0 } },
+    blobs: { decoded: 4096, estimate: 0, total: 6208 },
     header: progress.carts[1].header, functions: { exact: 2, fuzzy: 1, total: 3 },
   });
   assert.equal(eu.header.game_id, 'NXXP');
@@ -26,7 +27,7 @@ test('parseProgress rejects schema 1, parts over the ROM, a missing header and m
   const cart = progress.carts[1];
   assert.throws(() => parseProgress({ ...progress, schema: 1 }, ['us']), /schema 2/);
   assert.throws(() => parseProgress({ ...progress, carts: [{ ...cart, rom_size: 6208 + 832 + 256 + 4095 }] }, ['us']), /parts are over rom_size/);
-  assert.throws(() => parseProgress({ ...progress, carts: [{ ...cart, blobs: { decoded: 2, total: 1 } }] }, ['us']), /decoded is over total/);
+  assert.throws(() => parseProgress({ ...progress, carts: [{ ...cart, blobs: { decoded: 2, total: 1 } }] }, ['us']), /decoded and estimate are over total/);
   assert.throws(() => parseProgress({ ...progress, carts: [{ ...cart, data: undefined }] }, ['us']), /data is missing/);
   assert.throws(() => parseProgress({ ...progress, carts: [{ ...cart, header: undefined }] }, ['us']), /header is malformed/);
   assert.throws(() => parseProgress({ ...progress, carts: [{ ...cart, header: { ...cart.header, bytes: '4096' } }] }, ['us']), /header.bytes is not a count/);
@@ -273,6 +274,55 @@ test('a cart with no kind is still an N64 cartridge and its header rows are unch
   assert.equal(headerRows(us.header).length, 14);
 });
 
+const usWith = (change) => parseProgress({ ...progress, carts: [{ ...progress.carts[1], ...change }] }, ['us'])[0];
+
+test('estimated blobs show after exact in the ~ style in the ROM, blobs row and dialog, and never count as done', () => {
+  const cart = usWith({ blobs: { decoded: 4096, estimate: 1024, total: 6208 } });
+  const rows = specRows(cart).map(([k, v, , p]) => [k, v, p && progressText(p)]);
+  assert.deepEqual(rows[0], ['rom', '8,704 / 131,072 bytes', '6.64% (~7.51%)']);
+  assert.deepEqual(rows[4], ['blobs', '4,096 / 6,208 bytes', '65.97% (~82.47%)']);
+  assert.match(specHtml(cart), /65\.97% \(~82\.47%\)<\/span><span class="meter" aria-hidden="true"><i class="exact" style="width:65\.97%"><\/i><i class="fuzzy" style="width:16\.50%"><\/i>/);
+  assert.deepEqual(partRows(cart, 'blobs').slice(2), [['decoded', '4,096 bytes'], ['decoded share', '65.97% (~82.47%)']]);
+  assert.deepEqual(decompStages(cart)[0].detail, '65.97 %');
+  assert.equal(decompStages(usWith({ blobs: { decoded: 4096, estimate: 2112, total: 6208 } }))[0].state, 'active');
+});
+
+test('blobs.estimate is a count that fits in the blobs left after exact', () => {
+  assert.throws(() => usWith({ blobs: { decoded: 4096, estimate: 2113, total: 6208 } }), /decoded and estimate are over total/);
+  for (const estimate of [-1, '1', null]) {
+    assert.throws(() => usWith({ blobs: { decoded: 0, estimate, total: 6208 } }), /blobs\.estimate is not a count/);
+  }
+});
+
+test('packed data counts as data but not as bytes of the ROM', () => {
+  const data = { exact: 1256, fuzzy: 0, total: 1256, packed: { exact: 1000, total: 1000 } };
+  const fits = 4096 + 832 + 256 + 6208;
+  const cart = usWith({ data, rom_size: fits });
+  assert.throws(() => usWith({ data: { exact: 1256, fuzzy: 0, total: 1256 }, rom_size: fits }), /parts are over rom_size/);
+  assert.throws(() => usWith({ data, rom_size: fits - 1 }), /parts are over rom_size/);
+  const rows = specRows(cart);
+  assert.equal(rows[0][1], `8,704 / ${fits.toLocaleString('en-US')} bytes`);
+  assert.equal(rows[3][1], '1,256 / 1,256 bytes');
+  assert.match(breakdownHtml(cart), new RegExp(`part-data" data-part="data" style="width:${((256 / fits) * 100).toFixed(3)}%"`));
+  assert.deepEqual(partRows(cart, 'data'), [['size', '1,256 bytes'], ['share of rom', percentOf(256, fits)], ['matched', '1,256 bytes'], ['matched share', '100.00%']]);
+});
+
+test('data.packed is refused when it is malformed or does not fit in data', () => {
+  const read = (packed) => usWith({ data: { exact: 100, fuzzy: 0, total: 256, packed } });
+  assert.throws(() => read(null), /data\.packed is malformed/);
+  assert.throws(() => read({ exact: 0 }), /data\.packed\.total is not a count/);
+  assert.throws(() => read({ total: 0 }), /data\.packed\.exact is not a count/);
+  for (const packed of [{ exact: 11, total: 10 }, { exact: 101, total: 200 }, { exact: 0, total: 157 }]) {
+    assert.throws(() => read(packed), /data\.packed does not fit in data/);
+  }
+});
+
+test('a repo that reports neither estimate nor packed data reads as one that reports none of either', () => {
+  const zeros = { data: { ...progress.carts[1].data, packed: { exact: 0, total: 0 } }, blobs: { ...progress.carts[1].blobs, estimate: 0 } };
+  assert.deepEqual(usWith({}), usWith(zeros));
+  assert.equal(progressText(specRows(usWith({}))[4][3]), '65.97%');
+});
+
 test('decompStages declares the four standardized phases starting with Blobs and computes state from schema 2 metrics', () => {
   assert.deepEqual(
     DECOMP_STAGES.map((s) => [s.number, s.id, s.name]),
@@ -302,8 +352,8 @@ test('decompStages declares the four standardized phases starting with Blobs and
     romSize: 8388608,
     header: { ...disc.header, bytes: 20192 },
     functions: { exact: 4355, fuzzy: 0, total: 4355 },
-    data: { exact: 235940, fuzzy: 0, total: 236664 },
-    blobs: { decoded: 6998140, total: 6998140 },
+    data: { exact: 235940, fuzzy: 0, total: 236664, packed: { exact: 0, total: 0 } },
+    blobs: { decoded: 6998140, estimate: 0, total: 6998140 },
     code: { exact: 1133540, fuzzy: 0, total: 1133540 },
   };
   assert.deepEqual(
