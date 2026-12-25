@@ -1,25 +1,27 @@
 // Cake unbake data and markup for the page script, which fetches each repo's published progress.json from main on every
 // visit. Pure: no DOM, no fetch, so the tests run it in node.
-//   progress.json   {schema:2, carts:[{id, cartridge_id, version, rom_size, code:{exact,fuzzy,total},
-//                     data:{exact,fuzzy,total,packed?:{exact,total}}, blobs:{decoded,estimate?,total},
-//                     functions:{exact,fuzzy,total},
+//   progress.json   {schema:2, carts:[{id, cartridge_id, version, rom_size,
+//                     code:{exact,fuzzy,total,packed:{exact,fuzzy,total}},
+//                     data:{exact,fuzzy,total,packed:{exact,total}}, packed_rom:{exact,fuzzy,total},
+//                     blobs:{decoded,estimate,total}, functions:{exact,fuzzy,total},
 //                     header:{bytes, pi:{release,page_size,pulse_width,latency}, clock_rate, entry_point, release,
 //                     crc1, crc2, name, game_id, country, version}}]}
-//                   The repo READMEs are written from the same file, and every number, percent and bar here follows
-//                   their rules: exact counts as done, fuzzy is shown after it, percents are cut (never rounded) at two
-//                   decimals. A disc names its cartridge in `id`, a cartridge in `cartridge_id`.
+//                   Every field is required. The repo READMEs are written from the same file, and every number, percent
+//                   and bar here follows their rules: exact counts as done, fuzzy is shown after it, percents are cut
+//                   (never rounded) at two decimals. A disc names its cartridge in `id`, a cartridge in `cartridge_id`.
 //                   `blobs.estimate` is bytes only a decoder or token replay accepted, shown after exact like fuzzy.
-//                   `data.packed` is the part of data the ROM holds only compressed: it counts as data, but sums over
-//                   the ROM leave it out. A repo that reports neither has none of either.
-//                   The parts (header block, code, unpacked data, blobs) never add up to more than rom_size; what they
-//                   leave is simply not covered. A disc cart has "kind":"disc" and header {kind:"elf", bytes, entry_point, name,
+//                   `code.packed` and `data.packed` are the parts of code and data the ROM holds only compressed: they
+//                   count as code and data, but sums over the ROM leave them out. `packed_rom` is the ROM bytes of the
+//                   compressed blocks, credited in the proportion of their unpacked bytes that match.
+//                   The parts (header block, unpacked code and data, compressed blocks, blobs) never add up to more than
+//                   rom_size; what they leave is simply not covered. A disc cart has "kind":"disc" and header {kind:"elf", bytes, entry_point, name,
 //                   game_id, country, release, sections, segments}; its rom_size is the program's byte size. `header` is the header block's byte count (cartridge header and boot code)
 //                   and the parsed cartridge header fields, never bytes.
 //   docs/map-<version>.json   {schema:1, version, rom_size, fns:[[name, rom, size, percent, path, line]],
-//                   blobs:[[id, rom, size, state, type]], spans:{data:[[from,to]], platform:[[from,to]]}}
+//                   blobs:[[name, rom, size, kind]], spans:{data:[[from,to]], platform:[[from,to]]}}
 //                   one per version, fetched when its tab is first shown.
-//                   percent: fuzzy percent 0..100. Blobs in state `observed` are
-//                   not drawn, their bytes are unknown. Anything but schema 2 is rejected.
+//                   percent: fuzzy percent 0..100. A blob row has exactly those four fields. Anything but schema 2 of
+//                   progress.json and schema 1 of the map is rejected.
 //   <path>          the C file at main; a function's source is its text from `line` to its closing brace
 //   progress.json may also carry `docs`, the folder of the map files below (default `docs`, read by docsFolder)
 
@@ -58,11 +60,19 @@ const bucket = (row, what) => {
   if (out.exact + out.fuzzy > out.total) throw new TypeError(`progress.json: ${what} exact and fuzzy are over total`);
   return out;
 };
+const packedPart = (row, what) => {
+  if (!row || typeof row !== 'object') throw new TypeError(`progress.json: ${what} is missing`);
+  return { exact: whole(row.exact, `${what}.exact`), total: whole(row.total, `${what}.total`) };
+};
+const codeBucket = (row) => {
+  const out = bucket(row, 'code');
+  const packed = bucket(row.packed, 'code.packed');
+  if (packed.exact > out.exact || packed.fuzzy > out.fuzzy || packed.total > out.total || out.exact - packed.exact + out.fuzzy - packed.fuzzy > out.total - packed.total) throw new TypeError('progress.json: code.packed does not fit in code');
+  return { ...out, packed };
+};
 const dataBucket = (row) => {
   const out = bucket(row, 'data');
-  if (row.packed === undefined) return { ...out, packed: { exact: 0, total: 0 } };
-  if (!row.packed || typeof row.packed !== 'object') throw new TypeError('progress.json: data.packed is malformed');
-  const packed = { exact: whole(row.packed.exact, 'data.packed.exact'), total: whole(row.packed.total, 'data.packed.total') };
+  const packed = packedPart(row.packed, 'data.packed');
   if (packed.exact > packed.total || packed.exact > out.exact || packed.total - packed.exact > out.total - out.exact) throw new TypeError('progress.json: data.packed does not fit in data');
   return { ...out, packed };
 };
@@ -97,40 +107,44 @@ const counted = (bucket_) => ({ done: bucket_.exact, reach: bucket_.exact + buck
 
 const blobsProgress = ({ decoded, estimate, total }) => ({ done: decoded, reach: decoded + estimate, total });
 
-// The data bytes that are bytes of the ROM, so all but the packed ones.
+// The code and data bytes that are bytes of the ROM, so all but the packed ones.
+const romCode = (code) => ({ exact: code.exact - code.packed.exact, fuzzy: code.fuzzy - code.packed.fuzzy, total: code.total - code.packed.total });
 const romData = (data) => ({ exact: data.exact - data.packed.exact, total: data.total - data.packed.total });
 
-// Bytes of the whole ROM: the header block, exact code and unpacked data and decoded blobs are done.
+// Bytes of the whole ROM: the header block, exact unpacked code and data, the credit of the compressed blocks and
+// decoded blobs are done.
 export function romProgress(cart) {
-  const done = cart.header.bytes + cart.code.exact + romData(cart.data).exact + cart.blobs.decoded;
-  return { done, reach: done + cart.code.fuzzy + cart.data.fuzzy + cart.blobs.estimate, total: cart.romSize };
+  const done = cart.header.bytes + romCode(cart.code).exact + romData(cart.data).exact + cart.packedRom.exact + cart.blobs.decoded;
+  return { done, reach: done + romCode(cart.code).fuzzy + cart.data.fuzzy + cart.packedRom.fuzzy + cart.blobs.estimate, total: cart.romSize };
 }
 
 // The carts of progress.json by version code, checked, for the versions the page lists. The ROM's parts must fit in it:
-// header block + code + unpacked data + blobs never exceed rom_size, and decoded and estimated blobs together never
-// exceed their total.
+// header block + unpacked code and data + compressed blocks + blobs never exceed rom_size, and decoded and estimated
+// blobs together never exceed their total.
 export function parseProgress(progress, versions) {
   if (!progress || progress.schema !== 2 || !Array.isArray(progress.carts)) throw new TypeError('progress.json is not schema 2');
   const byVersion = new Map();
   for (const cart of progress.carts) {
-    const code = bucket(cart.code, 'code');
+    const code = codeBucket(cart.code);
     const data = dataBucket(cart.data);
     const functions = bucket(cart.functions, 'functions');
+    const packedRom = bucket(cart.packed_rom, 'packed_rom');
     const blobs = cart.blobs || {};
     const decoded = whole(blobs.decoded, 'blobs.decoded');
-    const estimate = blobs.estimate === undefined ? 0 : whole(blobs.estimate, 'blobs.estimate');
+    const estimate = whole(blobs.estimate, 'blobs.estimate');
     const total = whole(blobs.total, 'blobs.total');
     const romSize = whole(cart.rom_size, 'rom_size');
     if (cart.kind !== undefined && cart.kind !== 'disc') throw new TypeError(`progress.json: ${cart.version} kind is unknown`);
     const head = cart.kind === 'disc' ? elfHeader(cart.header, cart.version) : header(cart.header, cart.version);
     if (decoded + estimate > total) throw new TypeError(`progress.json: ${cart.version} blobs decoded and estimate are over total`);
-    if (code.total + romData(data).total + total + head.bytes > romSize) throw new TypeError(`progress.json: ${cart.version} parts are over rom_size`);
+    if (romCode(code).total + romData(data).total + packedRom.total + total + head.bytes > romSize) throw new TypeError(`progress.json: ${cart.version} parts are over rom_size`);
     byVersion.set(cart.version, {
       version: String(cart.version),
       id: cartName(cart),
       romSize,
       code,
       data,
+      packedRom,
       blobs: { decoded, estimate, total },
       header: head,
       functions,
@@ -207,8 +221,8 @@ function header(row, version) {
   };
 }
 
-// The numbers of one version, as its README counts them: the ROM first (exact, decoded and the header block, of its
-// size), its parts under it (depth 1, the last one marked) and then the functions. What the parts do not cover is not a
+// The numbers of one version, as its README counts them: the ROM first (exact, decoded, block credit and the header
+// block, of its size), its parts under it (depth 1, the last one marked) and then the functions. What the parts do not cover is not a
 // row. Every row but the header's carries the progress its percent and bar show.
 export function specRows(cart) {
   const bytes = (value) => `${n(value)} bytes`;
@@ -218,6 +232,7 @@ export function specRows(cart) {
     ['header', bytes(cart.header.bytes), 1, null],
     row('code', counted(cart.code), 1),
     row('data', counted(cart.data), 1),
+    ...(cart.packedRom.total > 0 ? [row('packed', counted(cart.packedRom), 1)] : []),
     row('blobs', blobsProgress(cart.blobs), 2),
     row('functions', counted(cart.functions), 0, n),
   ];
@@ -241,7 +256,7 @@ export const DECOMP_STAGES = [
 
 // Derive each phase's state (done, active, pending) and compact metric from a schema 2 cart.
 export function decompStages(cart) {
-  const mappedBytes = cart.header.bytes + cart.code.total + romData(cart.data).total + cart.blobs.total;
+  const mappedBytes = cart.header.bytes + romCode(cart.code).total + romData(cart.data).total + cart.packedRom.total + cart.blobs.total;
   const mappedRatio = cart.romSize > 0 ? mappedBytes / cart.romSize : 0;
   const blobsDone = cart.blobs.total === 0 || cart.blobs.decoded >= cart.blobs.total;
   const dataDone = cart.data.total === 0 || cart.data.exact >= cart.data.total;
@@ -313,13 +328,14 @@ export function tabsHtml(carts, selected, key) {
   return `<div class="tabs" role="tablist" aria-label="rom version">${tabs}</div>`;
 }
 
-// The ROM breakdown: the header block at offset 0 (cartridge header and boot code), then code, data and blobs, each as
-// wide as its share of the ROM. Every part is a button with no text that opens its own rows. What they do not cover is
-// the empty rest.
+// The ROM breakdown: the header block at offset 0 (cartridge header and boot code), then code, data, compressed blocks
+// and blobs, each as wide as its share of the ROM. Every part is a button with no text that opens its own rows. What
+// they do not cover is the empty rest.
 export const PARTS = [
   ['header', (c) => c.header.bytes],
-  ['code', (c) => c.code.total],
+  ['code', (c) => romCode(c.code).total],
   ['data', (c) => romData(c.data).total],
+  ['packed', (c) => c.packedRom.total],
   ['blobs', (c) => c.blobs.total],
 ];
 
@@ -343,6 +359,7 @@ export function partRows(cart, name) {
   const [progress, verb] = {
     code: [counted(cart.code), 'matched'],
     data: [counted(cart.data), 'matched'],
+    packed: [counted(cart.packedRom), 'matched'],
     blobs: [blobsProgress(cart.blobs), 'decoded'],
   }[name];
   const [, romSizeOf] = PARTS.find(([part]) => part === name);
@@ -405,8 +422,8 @@ export function mapUrl(repo, version, docs = 'docs') {
   return rawUrl(repo, `${docs}/map-${version}.json`);
 }
 
-// What wins a byte several rows claim: code, data, platform, decoded blobs, identified blobs; then unknown.
-const RANK = { code: 0, data: 1, platform: 2, decoded: 3, identified: 4 };
+// What wins a byte several rows claim: code, data, platform, blobs; then unknown.
+const RANK = { code: 0, data: 1, platform: 2, blobs: 3 };
 
 function span(rows, what, romSize) {
   if (!Array.isArray(rows)) throw new TypeError(`map file: map.${what} is not a list`);
@@ -445,8 +462,7 @@ function tile(items, romSize) {
 }
 
 // The memory map of a version's map file as items in ROM order (every function, data span, platform span and blob) and
-// rows of 16 KiB with the pieces each shows. Items that another item outranks keep only the bytes they win; observed
-// blobs are left out (their bytes are unknown).
+// rows of 16 KiB with the pieces each shows. Items that another item outranks keep only the bytes they win.
 export function parseMap(map) {
   if (!map || typeof map !== 'object' || map.schema !== 1) throw new TypeError('map is not schema 1');
   const romSize = whole(map.rom_size, 'map.rom_size');
@@ -459,11 +475,12 @@ export function parseMap(map) {
     items.push({ kind: 'code', rank: 'code', name, rom, size, percent, path: path || null, line: path ? line || 0 : null });
   }
   for (const row of map.blobs) {
-    const [id, rom, size, stateName, type] = row;
-    if (!['decoded', 'identified', 'observed'].includes(stateName)) throw new TypeError(`map file: map blob ${id} state`);
-    if (whole(rom, `map ${id} rom`) + whole(size, `map ${id} size`) > romSize) throw new TypeError(`map file: map blob ${id} is outside the ROM`);
-    if (stateName === 'observed') continue;
-    items.push({ kind: 'blobs', rank: stateName, name: String(id), rom, size, state: stateName, type: String(type) });
+    if (!Array.isArray(row) || row.length !== 4) throw new TypeError('map file: a map blob is not [name, start, size, kind]');
+    const [name, rom, size, type] = row;
+    if (typeof name !== 'string' || !name) throw new TypeError('map file: a map blob has no name');
+    if (typeof type !== 'string' || !type) throw new TypeError(`map file: map blob ${name} has no kind`);
+    if (whole(rom, `map ${name} rom`) + whole(size, `map ${name} size`) > romSize) throw new TypeError(`map file: map blob ${name} is outside the ROM`);
+    items.push({ kind: 'blobs', rank: 'blobs', name, rom, size, type });
   }
   for (const kind of ['data', 'platform']) {
     for (const { from, to } of span(map.spans[kind], `spans.${kind}`, romSize)) {

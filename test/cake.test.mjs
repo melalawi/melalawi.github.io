@@ -15,7 +15,8 @@ test('parseProgress orders carts by the listed versions and carries the ROM size
   const [us, eu] = parseProgress(progress, ['us', 'eu']);
   assert.deepEqual(us, {
     version: 'us', id: 'NUS-NXXE-1', romSize: 131072,
-    code: { exact: 256, fuzzy: 128, total: 832 }, data: { exact: 256, fuzzy: 0, total: 256, packed: { exact: 0, total: 0 } },
+    code: { exact: 256, fuzzy: 128, total: 832, packed: { exact: 0, fuzzy: 0, total: 0 } },
+    data: { exact: 256, fuzzy: 0, total: 256, packed: { exact: 0, total: 0 } }, packedRom: { exact: 0, fuzzy: 0, total: 0 },
     blobs: { decoded: 4096, estimate: 0, total: 6208 },
     header: progress.carts[1].header, functions: { exact: 2, fuzzy: 1, total: 3 },
   });
@@ -27,7 +28,7 @@ test('parseProgress rejects schema 1, parts over the ROM, a missing header and m
   const cart = progress.carts[1];
   assert.throws(() => parseProgress({ ...progress, schema: 1 }, ['us']), /schema 2/);
   assert.throws(() => parseProgress({ ...progress, carts: [{ ...cart, rom_size: 6208 + 832 + 256 + 4095 }] }, ['us']), /parts are over rom_size/);
-  assert.throws(() => parseProgress({ ...progress, carts: [{ ...cart, blobs: { decoded: 2, total: 1 } }] }, ['us']), /decoded and estimate are over total/);
+  assert.throws(() => parseProgress({ ...progress, carts: [{ ...cart, blobs: { decoded: 2, estimate: 0, total: 1 } }] }, ['us']), /decoded and estimate are over total/);
   assert.throws(() => parseProgress({ ...progress, carts: [{ ...cart, data: undefined }] }, ['us']), /data is missing/);
   assert.throws(() => parseProgress({ ...progress, carts: [{ ...cart, header: undefined }] }, ['us']), /header is malformed/);
   assert.throws(() => parseProgress({ ...progress, carts: [{ ...cart, header: { ...cart.header, bytes: '4096' } }] }, ['us']), /header.bytes is not a count/);
@@ -101,7 +102,7 @@ test('every version map is its own file on main, and parseMap reads only a schem
   assert.equal('map' in progress || 'maps' in progress, false);
 });
 
-test('parseMap lists every function, data span, platform span and blob in ROM order, leaving observed blobs out', () => {
+test('parseMap lists every function, data span, platform span and blob in ROM order, each blob by its kind', () => {
   const model = parseMap(maps.us);
   assert.deepEqual(model.items.map((i) => [i.kind, i.name, i.rom, i.size]), [
     ['platform', 'platform', 0, 0x1000], ['code', 'func_80000400', 0x1000, 256], ['data', 'data', 0x1100, 256], ['code', 'step', 0x3f00, 512],
@@ -109,6 +110,7 @@ test('parseMap lists every function, data span, platform span and blob in ROM or
   ]);
   assert.deepEqual(model.items.find((i) => i.name === 'step'), { kind: 'code', rank: 'code', name: 'step', rom: 0x3f00, size: 512, percent: 87.5, path: 'src/a.c', line: 40 });
   assert.equal(model.rows.length, 8);
+  assert.deepEqual(model.items.find((i) => i.name === 'tex_a'), { kind: 'blobs', rank: 'blobs', name: 'tex_a', rom: 0x8000, size: 4096, type: 'texture' });
 });
 
 test('the map pieces partition the ROM: code, data, platform, blobs and unknown add up to the cart, and code outranks a blob', () => {
@@ -128,7 +130,12 @@ test('parseMap refuses malformed input instead of drawing a wrong map', () => {
   assert.throws(() => parseMap(undefined), /not schema 1/);
   assert.throws(() => parseMap({ ...maps.us, fns: [['f', 0x1ffff, 16, 50, null, null]] }), /outside the ROM/);
   assert.throws(() => parseMap({ ...maps.us, fns: [['f', 0, 16, 101, null, null]] }), /map function f/);
-  assert.throws(() => parseMap({ ...maps.us, blobs: [['b', 0, 16, 'guessed', 'x']] }), /state/);
+  const blob = (row) => () => parseMap({ ...maps.us, blobs: [row] });
+  for (const row of [['b', 0, 16, 'decoded', 'texture'], ['b', 0, 16], 'b', null]) assert.throws(blob(row), /is not \[name, start, size, kind\]/);
+  assert.throws(blob(['', 0, 16, 'x']), /has no name/);
+  assert.throws(blob(['b', 0, 16, '']), /has no kind/);
+  assert.throws(blob(['b', 0, 16, 7]), /has no kind/);
+  assert.throws(blob(['b', 0x1ffff, 16, 'x']), /outside the ROM/);
   assert.throws(() => parseMap({ ...maps.us, spans: { data: [[8, 4]], platform: [] } }), /outside the ROM/);
   assert.throws(() => parseMap({ ...maps.us, spans: {} }), /spans.data is not a list/);
 });
@@ -242,6 +249,10 @@ test('a cart without exact and fuzzy counts or a cartridge name is refused', () 
   const cart = progress.carts[1];
   const read = (change) => parseProgress({ schema: 2, carts: [{ ...cart, ...change }] }, ['us']);
   assert.throws(() => read({ code: { matched: 1, total: 2 } }), /code\.exact is not a count/);
+  assert.throws(() => read({ code: { exact: 256, fuzzy: 128, total: 832 } }), /code\.packed is missing/);
+  assert.throws(() => read({ data: { exact: 256, fuzzy: 0, total: 256 } }), /data\.packed is missing/);
+  assert.throws(() => read({ packed_rom: undefined }), /packed_rom is missing/);
+  assert.throws(() => read({ blobs: { decoded: 4096, total: 6208 } }), /blobs\.estimate is not a count/);
   assert.throws(() => read({ code: { exact: 2, fuzzy: 1, total: 2 } }), /over total/);
   assert.throws(() => read({ cartridge_id: undefined }), /names no cartridge/);
 });
@@ -298,7 +309,8 @@ test('packed data counts as data but not as bytes of the ROM', () => {
   const data = { exact: 1256, fuzzy: 0, total: 1256, packed: { exact: 1000, total: 1000 } };
   const fits = 4096 + 832 + 256 + 6208;
   const cart = usWith({ data, rom_size: fits });
-  assert.throws(() => usWith({ data: { exact: 1256, fuzzy: 0, total: 1256 }, rom_size: fits }), /parts are over rom_size/);
+  const unpacked = { ...data, packed: { exact: 0, total: 0 } };
+  assert.throws(() => usWith({ data: unpacked, rom_size: fits }), /parts are over rom_size/);
   assert.throws(() => usWith({ data, rom_size: fits - 1 }), /parts are over rom_size/);
   const rows = specRows(cart);
   assert.equal(rows[0][1], `8,704 / ${fits.toLocaleString('en-US')} bytes`);
@@ -309,7 +321,7 @@ test('packed data counts as data but not as bytes of the ROM', () => {
 
 test('data.packed is refused when it is malformed or does not fit in data', () => {
   const read = (packed) => usWith({ data: { exact: 100, fuzzy: 0, total: 256, packed } });
-  assert.throws(() => read(null), /data\.packed is malformed/);
+  assert.throws(() => read(null), /data\.packed is missing/);
   assert.throws(() => read({ exact: 0 }), /data\.packed\.total is not a count/);
   assert.throws(() => read({ total: 0 }), /data\.packed\.exact is not a count/);
   for (const packed of [{ exact: 11, total: 10 }, { exact: 101, total: 200 }, { exact: 0, total: 157 }]) {
@@ -317,10 +329,19 @@ test('data.packed is refused when it is malformed or does not fit in data', () =
   }
 });
 
-test('a repo that reports neither estimate nor packed data reads as one that reports none of either', () => {
-  const zeros = { data: { ...progress.carts[1].data, packed: { exact: 0, total: 0 } }, blobs: { ...progress.carts[1].blobs, estimate: 0 } };
-  assert.deepEqual(usWith({}), usWith(zeros));
-  assert.equal(progressText(specRows(usWith({}))[4][3]), '65.97%');
+test('packed code and compressed blocks: ROM sums take the block credit, never the unpacked code', () => {
+  const code = { exact: 2256, fuzzy: 628, total: 3832, packed: { exact: 2000, fuzzy: 500, total: 3000 } };
+  const packed_rom = { exact: 600, fuzzy: 150, total: 1000 };
+  const fits = 4096 + 832 + 256 + 1000 + 6208;
+  const cart = usWith({ code, packed_rom, rom_size: fits });
+  assert.throws(() => usWith({ code, packed_rom, rom_size: fits - 1 }), /parts are over rom_size/);
+  const rows = specRows(cart).map(([k, v]) => [k, v]);
+  assert.deepEqual(rows[0], ['rom', `9,304 / ${fits.toLocaleString('en-US')} bytes`]);
+  assert.deepEqual(rows[2], ['code', '2,256 / 3,832 bytes']);
+  assert.deepEqual(rows[4], ['packed', '600 / 1,000 bytes']);
+  assert.match(breakdownHtml(cart), new RegExp(`part-code" data-part="code" style="width:${((832 / fits) * 100).toFixed(3)}%"`));
+  assert.deepEqual(partRows(cart, 'packed').slice(2), [['matched', '600 bytes'], ['matched share', '60.00% (~75.00%)']]);
+  assert.throws(() => usWith({ code: { ...code, packed: { exact: 2257, fuzzy: 0, total: 3000 } } }), /code\.packed does not fit in code/);
 });
 
 test('decompStages declares the four standardized phases starting with Blobs and computes state from schema 2 metrics', () => {
@@ -354,7 +375,7 @@ test('decompStages declares the four standardized phases starting with Blobs and
     functions: { exact: 4355, fuzzy: 0, total: 4355 },
     data: { exact: 235940, fuzzy: 0, total: 236664, packed: { exact: 0, total: 0 } },
     blobs: { decoded: 6998140, estimate: 0, total: 6998140 },
-    code: { exact: 1133540, fuzzy: 0, total: 1133540 },
+    code: { exact: 1133540, fuzzy: 0, total: 1133540, packed: { exact: 0, fuzzy: 0, total: 0 } },
   };
   assert.deepEqual(
     decompStages(stage2Cart).map((s) => [s.id, s.state, s.detail]),

@@ -792,6 +792,7 @@ a {
 .part-header { background: var(--color-accent); }
 .part-code { background: var(--heat-exact); }
 .part-data { background: var(--heat-fuzzy-high); }
+.part-packed { background: color-mix(in oklab, var(--heat-exact), var(--heat-fuzzy-high)); }
 .part-blobs { background: var(--heat-fuzzy-low); }
 
 /* The ROM's parts sit under it as a thin tree. */
