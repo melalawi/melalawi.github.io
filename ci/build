@@ -1,7 +1,21 @@
 #!/bin/sh
-# The check of a send: the same install, tests and build the Pages workflow runs.
+# The check of a send: the same install, tests and build the Pages workflow runs. Where there is no npm it needs curl, tar and gzip and
+# fetches the Node of ci/tools.sha256 for this run alone.
 set -eu
-cd "$(dirname "$0")/.."
-npm ci --no-audit --no-fund
+repo=$(cd "$(dirname "$0")/.." && pwd)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+
+if ! command -v npm > /dev/null; then
+    read -r sum name url < "$repo/ci/tools.sha256"
+    curl --fail --silent --show-error --location --retry 3 --output "$work/$name" "$url"
+    printf '%s  %s\n' "$sum" "$work/$name" | sha256sum --check --strict --quiet
+    mkdir "$work/node"
+    tar -xzf "$work/$name" -C "$work/node" --strip-components=1
+    PATH=$work/node/bin:$PATH
+fi
+
+cd "$repo"
+npm ci --no-audit --no-fund --cache "$work/cache"
 npm test
 npm run build
