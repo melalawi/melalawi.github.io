@@ -19,7 +19,7 @@ const post = (d, slug, tags) =>
 const render = (posts = ['2026-01-04', '2026-01-03'].map((d, i) => post(d, `p${i}`, 'x'))) => {
   const archive = [{ slug: 'ext', data: { title: 'Ext', subtitle: 'a browser extension', years: '2015', icon: '/i.png', links: [{ label: 'source', href: 'https://example.test/ext' }] }, body: '' }];
   const cake = { data: { title: 'cake unbake' }, body: '' };
-  const pages = { home: page(), contact: page(), 404: page(), 'cake-unbake': cake };
+  const pages = { home: page(), contact: page(), privacy: page(), 404: page(), 'cake-unbake': cake };
   return renderSite({ site, pages, archive, posts, cartridges: { one: 'NUS-NXXE-1' } });
 };
 
@@ -43,7 +43,7 @@ test('renderSite writes every page and the feed, and no old routes or tag pages'
   const out = render();
   for (const path of [
     'index.html', 'attic/index.html', 'attic/cake-unbake/index.html', 'attic/cake-unbake/one/index.html', 'attic/archive/index.html', 'blog/index.html',
-    'blog/2026/01-04-p0/index.html', 'blog/feed.xml', '404.html',
+    'blog/2026/01-04-p0/index.html', 'blog/feed.xml', 'privacy/index.html', '404.html',
   ]) {
     assert.ok(out.has(path), path);
   }
@@ -109,7 +109,7 @@ test('analyticsBeacon renders the Cloudflare beacon only when a token is set, an
     analyticsBeacon({ cloudflare: 'abc' }),
     '<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon="{&quot;token&quot;:&quot;abc&quot;}"></script>\n',
   );
-  const pages = { home: page(), contact: page(), 404: page(), 'cake-unbake': page() };
+  const pages = { home: page(), contact: page(), privacy: page(), 404: page(), 'cake-unbake': page() };
   const out = renderSite({ site: { ...site, analytics: { cloudflare: 'abc' } }, pages, archive: [], posts: [], cartridges: { one: 'NUS-NXXE-1' } });
   for (const [path, html] of out) {
     if (path.endsWith('.html')) assert.match(html, /data-cf-beacon="\{&quot;token&quot;:&quot;abc&quot;\}"><\/script>\n<\/body>/, path);
@@ -175,7 +175,7 @@ test('the real pages and site.json keep titles, headings, buttons and labels low
   const { readdir } = await import('node:fs/promises');
   const postFiles = (await readdir(join(ROOT, 'posts'), { recursive: true })).filter((f) => f.endsWith('.md')).map((f) => join(ROOT, 'posts', f));
   const archiveFiles = (await readdir(join(ROOT, 'content', 'archive'))).map((f) => join(ROOT, 'content', 'archive', f));
-  const files = ['home', 'contact', '404', 'cake-unbake'].map((name) => join(ROOT, 'content', `${name}.md`)).concat(postFiles, archiveFiles);
+  const files = ['home', 'contact', 'privacy', '404', 'cake-unbake'].map((name) => join(ROOT, 'content', `${name}.md`)).concat(postFiles, archiveFiles);
   const texts = [];
   for (const file of files) {
     const md = await readFile(file, 'utf8');

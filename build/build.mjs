@@ -45,7 +45,7 @@ async function loadContent(root, fetchSource) {
   const site = { ...full, games: full.games.filter((_, i) => ids[i]) };
   const cartridges = Object.fromEntries(site.games.map((game) => [game.id, ids[full.games.indexOf(game)]]));
   const pages = {};
-  for (const name of ['home', 'contact', '404', 'cake-unbake']) {
+  for (const name of ['home', 'contact', 'privacy', '404', 'cake-unbake']) {
     pages[name] = splitFrontMatter(await readFile(join(root, 'content', `${name}.md`), 'utf8'));
   }
   const archiveFiles = (await walk(join(root, 'content', 'archive'))).filter((f) => f.endsWith('.md')).sort();
@@ -207,6 +207,8 @@ ${years || postList([])}
     );
   }
   out.set('blog/feed.xml', rss(site, listedPosts));
+
+  out.set('privacy/index.html', page('/privacy', pages.privacy.data.title, article(pages.privacy)));
 
   out.set('404.html', page('/404', pages['404'].data.title, article(pages['404'])));
   return out;
