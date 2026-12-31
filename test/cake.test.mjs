@@ -267,7 +267,7 @@ test('a disc cart validates its ELF header and shows its fields as rows, with no
     ['entry point', '0x00100008'], ['sections', '40'], ['segments', '3'],
   ]);
   assert.deepEqual(partRows(disc, 'header'), headerRows(disc.header));
-  assert.deepEqual(specRows(disc)[1].slice(0, 3), ['disc', '1,134 / 2,352,000 bytes', 0]);
+  assert.deepEqual(specRows(disc)[0].slice(0, 3), ['disc', '1,134 / 2,352,000 bytes', 0]);
   const cart = progressDisc.carts[0];
   const bad = (change) => parseProgress({ ...progressDisc, carts: [{ ...cart, ...change }] }, ['us']);
   assert.throws(() => bad({ kind: 'tape' }), /kind is unknown/);
@@ -280,21 +280,18 @@ test('a disc cart validates its ELF header and shows its fields as rows, with no
   assert.throws(() => bad({ header: progress.carts[0].header }), /header is malformed/);
 });
 
-test('a disc shows its size, the five bars, its linking bytes by kind and its programs', () => {
+test('a disc shows the same plain rows as a cartridge, with one linking bar and no detail under it', () => {
   const [disc] = parseProgress(progressDisc, ['us']);
-  const rows = specRows(disc);
-  assert.deepEqual(rows[0], ['disc size', '2,352,000 bytes (cd, 1,000 sectors of 2,352)', 0, null]);
-  assert.deepEqual(rows.filter((r) => r[3]).map((r) => r[0]), ['disc', 'code', 'data', 'blobs', 'functions', 'linking']);
-  assert.deepEqual(rows.slice(-4).map(([k, v, depth]) => [k, v, depth]), [
+  assert.deepEqual(specRows(disc).map(([k, v, depth]) => [k, v, depth]), [
+    ['disc', '1,134 / 2,352,000 bytes', 0],
+    ['header', '1,024 bytes', 1],
+    ['code', '100 / 1,000 bytes', 1],
+    ['data', '10 / 500 bytes', 1],
+    ['blobs', '0 / 2,000 bytes', 2],
+    ['functions', '2 / 20', 0],
     ['linking', '2,348,500 / 2,352,000 bytes', 0],
-    ['filler', '2,000,000 bytes', 1],
-    ['programs', '348,400 bytes', 1],
-    ['alignment', '100 bytes', 2],
   ]);
-  const html = specHtml(disc);
-  assert.match(html, /<details class="programs"><summary>programs: 2 files, 2,300 bytes<\/summary>/);
-  assert.match(html, /<dt>MODULES\/PADMAN\.IRX<\/dt><dd>300 bytes, r3000, code 100, data 100, linking 100<\/dd>/);
-  assert.doesNotMatch(html, /n\/a/i);
+  assert.doesNotMatch(specHtml(disc), /n\/a|<details|disc size|filler|alignment|SLUS_200|PADMAN/i);
 });
 
 test('a cartridge shows the five bars with no disc rows, and an empty bucket reads 100.00% of 0', () => {

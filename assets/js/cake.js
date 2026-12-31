@@ -138,11 +138,11 @@ const object = (value, what) => {
 };
 const sum = (values) => values.reduce((a, b) => a + b, 0);
 
-// The whole disc fields of a disc cart: the disc itself, its programs and the container split by kind.
-function wholeDisc(cart, { romSize, code, data, container }) {
+// The whole disc fields of a disc cart are checked and not shown: the disc, its programs and the container split by kind.
+function checkWholeDisc(cart, { romSize, code, data, container }) {
   const what = `${cart.version}`;
   const disc = object(cart.disc, `${what} disc`);
-  const media = named(disc.media, `${what} disc.media`);
+  named(disc.media, `${what} disc.media`);
   const sector = whole(disc.sector, `${what} disc.sector`);
   const sectors = whole(disc.sectors, `${what} disc.sectors`);
   if (sector * sectors !== romSize) throw new TypeError(`progress.json: ${what} disc sectors are not rom_size`);
@@ -167,7 +167,6 @@ function wholeDisc(cart, { romSize, code, data, container }) {
   const slack = padding('slack');
   if (sum(kinds.map(([, value]) => value)) !== image) throw new TypeError(`progress.json: ${what} container.kinds do not add up to image`);
   if (image + alignment + slack !== container) throw new TypeError(`progress.json: ${what} container does not add up to its total`);
-  return { disc: { media, sector, sectors }, programs, kinds, alignment, slack };
 }
 
 // The carts of progress.json by version code, checked, for the versions the page lists. The ROM's parts must fit in it:
@@ -194,8 +193,9 @@ export function parseProgress(progress, versions) {
     const held = romCode(code).total + romData(data).total + packedRom.total + total + container;
     if (held > romSize) throw new TypeError(`progress.json: ${cart.version} parts are over rom_size`);
     if (cart.kind === 'disc' && held !== romSize) throw new TypeError(`progress.json: ${cart.version} parts do not fill the disc`);
+    if (cart.kind === 'disc') checkWholeDisc(cart, { romSize, code, data, container });
     byVersion.set(cart.version, {
-      ...(cart.kind === 'disc' ? wholeDisc(cart, { romSize, code, data, container }) : {}),
+      ...(cart.kind === 'disc' ? { kind: cart.kind } : {}),
       container,
       version: String(cart.version),
       id: cartName(cart),
@@ -279,17 +279,14 @@ function header(row, version) {
   };
 }
 
-// The numbers of one version: a disc's size first, then the ROM or disc (exact, decoded, block credit and the header
-// block, of its size), its parts under it (depth 1, the last one marked), the functions and the linking bytes, which a
-// disc splits by kind. What the parts do not cover is not a row. A row with a progress draws its percent and bar.
+// The numbers of one version: the ROM or disc first (exact, decoded, block credit and the header block, of its size),
+// its parts under it (depth 1, the last one marked), the functions and the linking bytes. What the parts do not cover
+// is not a row. Every row but the header's carries the progress its percent and bar show.
 export function specRows(cart) {
   const bytes = (value) => `${n(value)} bytes`;
   const row = (name, progress, depth, unit = bytes) => [name, `${n(progress.done)} / ${unit(progress.total)}`, depth, progress];
-  const { disc } = cart;
-  const split = disc ? [...cart.kinds, ...[['alignment', cart.alignment], ['slack', cart.slack]].filter(([, value]) => value > 0)] : [];
   return [
-    ...(disc ? [['disc size', `${bytes(cart.romSize)} (${disc.media}, ${n(disc.sectors)} sectors of ${n(disc.sector)})`, 0, null]] : []),
-    row(disc ? 'disc' : 'rom', romProgress(cart), 0),
+    row(cart.kind === 'disc' ? 'disc' : 'rom', romProgress(cart), 0),
     ['header', bytes(cart.header.bytes), 1, null],
     row('code', counted(cart.code), 1),
     row('data', counted(cart.data), 1),
@@ -297,24 +294,15 @@ export function specRows(cart) {
     row('blobs', blobsProgress(cart.blobs), 2),
     row('functions', counted(cart.functions), 0, n),
     row('linking', { done: cart.container, reach: cart.container, total: cart.romSize }, 0),
-    ...split.map(([name, value], i) => [name, bytes(value), i === split.length - 1 ? 2 : 1, null]),
   ];
 }
 
-const specList = (rows) => `<dl class="spec">${rows.map(([k, v, depth, progress]) => {
-  const extra = progress ? ` <span class="share">${progressText(progress)}</span>${meterHtml(progress)}` : '';
-  return `<div${depth ? ` class="branch${depth > 1 ? ' last' : ''}"` : ''}><dt>${e(k)}</dt><dd>${e(v)}${extra}</dd></div>`;
-}).join('')}</dl>`;
-
-// A disc's program files, one row each, folded under their count. A cartridge has none.
-function programsHtml({ programs }) {
-  if (!programs) return '';
-  const rows = programs.map((p) => [p.path, `${n(p.size)} bytes, ${p.processor}, code ${n(p.code)}, data ${n(p.data)}, linking ${n(p.container)}`, 0, null]);
-  return `<details class="programs"><summary>programs: ${n(programs.length)} files, ${n(sum(programs.map((p) => p.size)))} bytes</summary>${specList(rows)}</details>`;
-}
-
 export function specHtml(cart) {
-  return specList(specRows(cart)) + programsHtml(cart);
+  const rows = specRows(cart).map(([k, v, depth, progress]) => {
+    const extra = progress ? ` <span class="share">${progressText(progress)}</span>${meterHtml(progress)}` : '';
+    return `<div${depth ? ` class="branch${depth > 1 ? ' last' : ''}"` : ''}><dt>${k}</dt><dd>${e(v)}${extra}</dd></div>`;
+  }).join('');
+  return `<dl class="spec">${rows}</dl>`;
 }
 
 // Standardized four-stage decompilation phases: Blobs, Map, Data, Code.

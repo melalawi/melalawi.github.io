@@ -488,16 +488,6 @@ a {
   overflow-wrap: anywhere;
 }
 
-.programs {
-  max-width: var(--measure);
-  font-size: var(--font-size-sm);
-}
-
-.programs summary {
-  color: var(--color-text-muted);
-  cursor: pointer;
-}
-
 .figure {
   display: flex;
   flex-direction: column;
