@@ -350,6 +350,57 @@ a {
   color: var(--color-accent-press);
 }
 
+/* Ruled lists: the attic's projects and the support links, hairlines between rows */
+.ledger {
+  max-width: var(--measure);
+  margin-top: var(--space-2);
+  list-style: none;
+  border-top: 1px solid var(--color-edge-strong);
+}
+
+.ledger li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  padding: var(--space-2) 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  border-bottom: 1px solid var(--color-edge);
+}
+
+.ledger strong {
+  flex: 0 0 9rem;
+  font-size: var(--font-size-lg);
+  font-weight: 400;
+}
+
+.ledger li > div {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.ledger .meta {
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.links-only li {
+  padding: 0.75rem 0;
+  font-size: var(--font-size-lg);
+}
+
+.links-only .pending {
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.ledger-foot {
+  max-width: var(--measure);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
 .project-progress {
   display: flex;
   flex-direction: column;

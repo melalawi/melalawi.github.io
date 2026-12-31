@@ -11,6 +11,8 @@ const site = {
   title: 'site', handle: 'me', url: 'https://example.test', tagline: 't', links: [], games,
   contact: { action: 'https://forms.example/x', next: '/thanks', subject: 'Hi', button: 'send' },
   resume: { drive: 'R1', updated: '2021-09-08' },
+  projects: [{ group: 'tools', items: [{ name: 'thing', repo: 'Org/thing', license: 'MIT', text: 'see the [cake unbake](/attic/cake-unbake/) pages' }] }],
+  support: [{ label: 'one', href: 'https://pay.test/one' }, { label: 'two', href: null }],
 };
 const page = (title = 't') => ({ data: { title }, body: 'Body' });
 const post = (d, slug, tags) =>
@@ -19,7 +21,7 @@ const post = (d, slug, tags) =>
 const render = (posts = ['2026-01-04', '2026-01-03'].map((d, i) => post(d, `p${i}`, 'x'))) => {
   const archive = [{ slug: 'ext', data: { title: 'Ext', subtitle: 'a browser extension', years: '2015', icon: '/i.png', links: [{ label: 'source', href: 'https://example.test/ext' }] }, body: '' }];
   const cake = { data: { title: 'cake unbake' }, body: '' };
-  const pages = { home: page(), contact: page(), privacy: page(), 404: page(), 'cake-unbake': cake };
+  const pages = { home: page(), contact: page(), privacy: page(), support: page('support this project'), 404: page(), 'cake-unbake': cake };
   return renderSite({ site, pages, archive, posts, cartridges: { one: 'NUS-NXXE-1' } });
 };
 
@@ -43,7 +45,7 @@ test('renderSite writes every page and the feed, and no old routes or tag pages'
   const out = render();
   for (const path of [
     'index.html', 'attic/index.html', 'attic/cake-unbake/index.html', 'attic/cake-unbake/one/index.html', 'attic/archive/index.html', 'blog/index.html',
-    'blog/2026/01-04-p0/index.html', 'blog/feed.xml', 'privacy/index.html', '404.html',
+    'blog/2026/01-04-p0/index.html', 'blog/feed.xml', 'privacy/index.html', 'support/index.html', '404.html',
   ]) {
     assert.ok(out.has(path), path);
   }
@@ -54,7 +56,7 @@ test('renderSite writes every page and the feed, and no old routes or tag pages'
   assert.ok(!/#x|class="tags"/.test(post + out.get('blog/index.html')));
   const home = out.get('index.html');
   const labels = [...home.matchAll(/<span class="entry"><a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[2], m[1]]);
-  assert.deepEqual(labels, [['home', '/'], ['attic', '/attic/']]);
+  assert.deepEqual(labels, [['home', '/'], ['attic', '/attic/'], ['support', '/support/']]);
   assert.ok(!out.has('contact/index.html'));
   assert.match(home, /<p class="index-foot"><a href="https:\/\/drive\.google\.com\/file\/d\/R1\/view" data-modal="resume">resume<\/a><a href="#contact" data-modal="contact">contact<\/a><\/p>\n<\/nav>/);
   const contact = home.split('<dialog class="modal" id="contact"')[1];
@@ -89,11 +91,34 @@ test('a ROM page builds its frame with no numbers, linked to the game article, a
   assert.match(html, /<script type="module" src="\/js\/map.js"><\/script>/);
 });
 
-test('attic lists cake unbake then archive as the last row; the archive lists compact entries', () => {
+test('support lists bare links only, a null href as an unlinked placeholder, and a missing href fails the build', () => {
+  const html = render().get('support/index.html');
+  const main = html.split('<main')[1].split('</main>')[0];
+  assert.match(main, /<h1>support this project<\/h1>/);
+  assert.match(main, /<ul class="ledger links-only"><li><a href="https:\/\/pay\.test\/one">one<\/a><\/li>\n<li><a class="pending" aria-disabled="true">two<\/a><\/li><\/ul>/);
+  assert.match(html, /<a href="\/support\/" aria-current="page">support<\/a>/);
+  const pages = { home: page(), contact: page(), privacy: page(), support: page(), 404: page(), 'cake-unbake': page() };
+  assert.throws(() => renderSite({ site: { ...site, support: [{ label: 'x' }] }, pages, archive: [], posts: [], cartridges: { one: 'NUS-NXXE-1' } }), /names no href/);
+});
+
+test('the real support page offers exactly four ways, never says donate or names a fee, and the attic lists only public projects', async () => {
+  const real = JSON.parse(await readFile(join(ROOT, 'site.json'), 'utf8'));
+  assert.deepEqual(real.support.map((way) => way.label), ['ko-fi', 'github sponsors', 'liberapay', 'paypal']);
+  assert.equal(real.support[0].href, 'https://ko-fi.com/moalawi');
+  const text = await readFile(join(ROOT, 'content', 'support.md'), 'utf8');
+  assert.match(text, /^title: support this project$/m);
+  assert.ok(!/donat|\bfees?\b|%/i.test(text + JSON.stringify(real.support)));
+  assert.deepEqual(
+    real.projects.flatMap((group) => group.items.map((item) => item.repo)),
+    ['MoAttic/MoTech', 'MoAttic/Shimmy', 'MoAttic/CakeUnbake', 'MoAttic/MonkeyWars', 'MoAttic/DutyFree2000'],
+  );
+});
+
+test('attic groups the projects with repo and license and links the archive and support; the archive lists compact entries', () => {
   const out = render();
   const attic = out.get('attic/index.html').split('<main')[1];
-  const rows = attic.match(/<li><a href="([^"]+)"/g);
-  assert.deepEqual(rows, ['<li><a href="/attic/cake-unbake/"', '<li><a href="/attic/archive/"']);
+  assert.match(attic, /<section><h2 id="tools">tools<\/h2>\n<ul class="ledger"><li><strong>thing<\/strong><div><p>see the <a href="\/attic\/cake-unbake\/">cake unbake<\/a> pages<\/p><p class="meta"><a href="https:\/\/github\.com\/Org\/thing">Org\/thing<\/a>, MIT<\/p><\/div><\/li><\/ul><\/section>/);
+  assert.match(attic, /<p class="ledger-foot">[^]*href="\/attic\/archive\/"[^]*href="\/support\/"/);
   const side = out.get('attic/index.html').split('<main')[0];
   assert.ok(side.indexOf('>cake unbake<') < side.indexOf('>archive<'));
   const archive = out.get('attic/archive/index.html');
@@ -109,7 +134,7 @@ test('analyticsBeacon renders the Cloudflare beacon only when a token is set, an
     analyticsBeacon({ cloudflare: 'abc' }),
     '<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon="{&quot;token&quot;:&quot;abc&quot;}"></script>\n',
   );
-  const pages = { home: page(), contact: page(), privacy: page(), 404: page(), 'cake-unbake': page() };
+  const pages = { home: page(), contact: page(), privacy: page(), support: page(), 404: page(), 'cake-unbake': page() };
   const out = renderSite({ site: { ...site, analytics: { cloudflare: 'abc' } }, pages, archive: [], posts: [], cartridges: { one: 'NUS-NXXE-1' } });
   for (const [path, html] of out) {
     if (path.endsWith('.html')) assert.match(html, /data-cf-beacon="\{&quot;token&quot;:&quot;abc&quot;\}"><\/script>\n<\/body>/, path);
@@ -175,7 +200,7 @@ test('the real pages and site.json keep titles, headings, buttons and labels low
   const { readdir } = await import('node:fs/promises');
   const postFiles = (await readdir(join(ROOT, 'posts'), { recursive: true })).filter((f) => f.endsWith('.md')).map((f) => join(ROOT, 'posts', f));
   const archiveFiles = (await readdir(join(ROOT, 'content', 'archive'))).map((f) => join(ROOT, 'content', 'archive', f));
-  const files = ['home', 'contact', 'privacy', '404', 'cake-unbake'].map((name) => join(ROOT, 'content', `${name}.md`)).concat(postFiles, archiveFiles);
+  const files = ['home', 'contact', 'privacy', 'support', '404', 'cake-unbake'].map((name) => join(ROOT, 'content', `${name}.md`)).concat(postFiles, archiveFiles);
   const texts = [];
   for (const file of files) {
     const md = await readFile(file, 'utf8');

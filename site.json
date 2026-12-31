@@ -45,6 +45,29 @@
       "cartridge": "SLUS-20090"
     }
   ],
+  "projects": [
+    {
+      "group": "tools",
+      "items": [
+        { "name": "motech", "repo": "MoAttic/MoTech", "license": "MIT", "text": "a micro game engine framework in c23, with physics, animation and networking as plugins" },
+        { "name": "shimmy", "repo": "MoAttic/Shimmy", "license": "MIT", "text": "a shared installer, crash reporter and runtime for game ports" },
+        { "name": "cakeunbake", "repo": "MoAttic/CakeUnbake", "license": "GPL-3.0", "text": "a decompilation framework that grades every function, with live numbers on the [cake unbake](/attic/cake-unbake/) pages" }
+      ]
+    },
+    {
+      "group": "games",
+      "items": [
+        { "name": "monkeywars", "repo": "MoAttic/MonkeyWars", "license": "GPL-3.0", "text": "turok: rage wars (n64, 1999) running natively on windows, linux and android from your own cartridge copy" },
+        { "name": "dutyfree2000", "repo": "MoAttic/DutyFree2000", "license": "GPL-3.0", "text": "timesplitters (ps2, 2000) done the same way from your own disc copy, still in early testing" }
+      ]
+    }
+  ],
+  "support": [
+    { "label": "ko-fi", "href": "https://ko-fi.com/moalawi" },
+    { "label": "github sponsors", "href": "https://github.com/sponsors/melalawi" },
+    { "label": "liberapay", "href": null },
+    { "label": "paypal", "href": null }
+  ],
   "resume": {
     "drive": "1L1TUCZBAtHqIHeMF9thk8V1ES6_N6MaT",
     "updated": "2021-09-08"

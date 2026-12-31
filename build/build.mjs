@@ -45,7 +45,7 @@ async function loadContent(root, fetchSource) {
   const site = { ...full, games: full.games.filter((_, i) => ids[i]) };
   const cartridges = Object.fromEntries(site.games.map((game) => [game.id, ids[full.games.indexOf(game)]]));
   const pages = {};
-  for (const name of ['home', 'contact', 'privacy', '404', 'cake-unbake']) {
+  for (const name of ['home', 'contact', 'privacy', 'support', '404', 'cake-unbake']) {
     pages[name] = splitFrontMatter(await readFile(join(root, 'content', `${name}.md`), 'utf8'));
   }
   const archiveFiles = (await walk(join(root, 'content', 'archive'))).filter((f) => f.endsWith('.md')).sort();
@@ -115,6 +115,21 @@ function archiveEntry({ data }) {
   return `<li><img class="icon" src="${escapeHtml(data.icon)}" alt="" width="20" height="20"><span><strong>${escapeHtml(data.title)}</strong><span class="note">${escapeHtml(data.years)}${links ? `, ${links}` : ''}</span></span></li>`;
 }
 
+// One attic group: its heading over a ruled list of projects, each with its text, repo link and license.
+function projectGroup({ group, items }) {
+  const rows = items.map(
+    ({ name, repo, license, text }) => `<li><strong>${escapeHtml(name)}</strong><div><p>${marked.parseInline(text)}</p><p class="meta"><a href="https://github.com/${escapeHtml(repo)}">${escapeHtml(repo)}</a>, ${escapeHtml(license)}</p></div></li>`,
+  );
+  return `<section><h2 id="${slugify(group)}">${escapeHtml(group)}</h2>
+<ul class="ledger">${rows.join('\n')}</ul></section>`;
+}
+
+// One way to support, as a bare link. A null href is an account not opened yet: an HTML placeholder link, never a guess.
+function supportRow({ label, href }) {
+  if (href === undefined) throw new Error(`site.json support "${label}" names no href; write null until the account exists`);
+  return `<li>${href === null ? `<a class="pending" aria-disabled="true">${escapeHtml(label)}</a>` : `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`}</li>`;
+}
+
 // The index beside every page: the site entries in fixed order (the title links home), each with its own sections nested under it.
 function siteIndex({ site, cartridges }) {
   return [
@@ -127,6 +142,7 @@ function siteIndex({ site, cartridges }) {
         { label: 'archive', href: '/attic/archive/' },
       ],
     },
+    { label: 'support', href: '/support/', children: [] },
   ];
 }
 
@@ -173,8 +189,12 @@ ${romSection(game, cartridges[game.id])}
   out.set(
     'attic/index.html',
     page('/attic/', 'attic', `${heading('my passion projects')}
-<ul class="projects"><li><a href="/attic/cake-unbake/"><strong>${escapeHtml(cake.data.title)}</strong></a></li>
-<li><a href="/attic/archive/"><strong>archive</strong></a></li></ul>`),
+${site.projects.map(projectGroup).join('\n')}
+<p class="ledger-foot">older things are in the <a href="/attic/archive/">archive</a>, and there is a <a href="/support/">support</a> page if you want to help out.</p>`),
+  );
+  out.set(
+    'support/index.html',
+    page('/support/', pages.support.data.title, article(pages.support, `\n<ul class="ledger links-only">${site.support.map(supportRow).join('\n')}</ul>`)),
   );
   out.set(
     'attic/archive/index.html',
