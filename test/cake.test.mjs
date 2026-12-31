@@ -18,7 +18,7 @@ test('parseProgress orders carts by the listed versions and carries the ROM size
     code: { exact: 256, fuzzy: 128, total: 832, packed: { exact: 0, fuzzy: 0, total: 0 } },
     data: { exact: 256, fuzzy: 0, total: 256, packed: { exact: 0, total: 0 } }, packedRom: { exact: 0, fuzzy: 0, total: 0 },
     blobs: { decoded: 4096, estimate: 0, total: 6208 },
-    header: progress.carts[1].header, functions: { exact: 2, fuzzy: 1, total: 3 },
+    header: progress.carts[1].header, functions: { exact: 2, fuzzy: 1, total: 3 }, container: 2048,
   });
   assert.equal(eu.header.game_id, 'NXXP');
   assert.throws(() => parseProgress(progress, ['us', 'de']), /no cart for de/);
@@ -36,7 +36,7 @@ test('parseProgress rejects schema 1, parts over the ROM, a missing header and m
   assert.throws(() => parseProgress({ ...progress, carts: [{ ...cart, header: { ...cart.header, name: 7 } }] }, ['us']), /name is not text/);
 });
 
-test('spec rows: the ROM first, its parts under it, then functions; no fuzzy, unknown, platform or blob types', () => {
+test('spec rows: the ROM first, its parts under it, then functions and linking; no fuzzy, unknown, platform or blob types', () => {
   const [us] = parseProgress(progress, ['us']);
   assert.deepEqual(specRows(us).map(([k, v, depth, p]) => [k, v, depth, p && progressText(p)]), [
     ['rom', '8,704 / 131,072 bytes', 0, '6.64% (~6.73%)'],
@@ -45,6 +45,7 @@ test('spec rows: the ROM first, its parts under it, then functions; no fuzzy, un
     ['data', '256 / 256 bytes', 1, '100.00%'],
     ['blobs', '4,096 / 6,208 bytes', 2, '65.97%'],
     ['functions', '2 / 3', 0, '66.66% (~100.00%)'],
+    ['linking', '2,048 / 131,072 bytes', 0, '1.56%'],
   ]);
   const html = specHtml(us);
   assert.match(html, /<dt>code<\/dt><dd>256 \/ 832 bytes <span class="share">30\.76% \(~46\.15%\)<\/span><span class="meter" aria-hidden="true"><i class="exact" style="width:30\.76%"><\/i><i class="fuzzy" style="width:15\.39%"><\/i><\/span><\/dd>/);
@@ -235,7 +236,7 @@ test('a part of the bar opens one fact per row: size, share of the ROM, and how 
 test('percents are cut at two decimals as the READMEs cut them, never rounded up', () => {
   assert.equal(floorPct(2418, 2669), 90.59);
   assert.equal(floorPct(9999999, 10000000), 99.99);
-  assert.equal(floorPct(0, 0), 0);
+  assert.equal(floorPct(0, 0), 100);
   assert.equal(progressText({ done: 706123, reach: 1315511, total: 8388608 }), '8.41% (~15.68%)');
 });
 
@@ -266,7 +267,7 @@ test('a disc cart validates its ELF header and shows its fields as rows, with no
     ['entry point', '0x00100008'], ['sections', '40'], ['segments', '3'],
   ]);
   assert.deepEqual(partRows(disc, 'header'), headerRows(disc.header));
-  assert.deepEqual(specRows(disc)[0].slice(0, 3), ['rom', '1,134 / 2,606,981 bytes', 0]);
+  assert.deepEqual(specRows(disc)[1].slice(0, 3), ['disc', '1,134 / 2,352,000 bytes', 0]);
   const cart = progressDisc.carts[0];
   const bad = (change) => parseProgress({ ...progressDisc, carts: [{ ...cart, ...change }] }, ['us']);
   assert.throws(() => bad({ kind: 'tape' }), /kind is unknown/);
@@ -277,6 +278,59 @@ test('a disc cart validates its ELF header and shows its fields as rows, with no
   assert.throws(() => bad({ header: { ...cart.header, name: 7 } }), /name is not text/);
   assert.throws(() => bad({ rom_size: 3000 }), /parts are over rom_size/);
   assert.throws(() => bad({ header: progress.carts[0].header }), /header is malformed/);
+});
+
+test('a disc shows its size, the five bars, its linking bytes by kind and its programs', () => {
+  const [disc] = parseProgress(progressDisc, ['us']);
+  const rows = specRows(disc);
+  assert.deepEqual(rows[0], ['disc size', '2,352,000 bytes (cd, 1,000 sectors of 2,352)', 0, null]);
+  assert.deepEqual(rows.filter((r) => r[3]).map((r) => r[0]), ['disc', 'code', 'data', 'blobs', 'functions', 'linking']);
+  assert.deepEqual(rows.slice(-4).map(([k, v, depth]) => [k, v, depth]), [
+    ['linking', '2,348,500 / 2,352,000 bytes', 0],
+    ['filler', '2,000,000 bytes', 1],
+    ['programs', '348,400 bytes', 1],
+    ['alignment', '100 bytes', 2],
+  ]);
+  const html = specHtml(disc);
+  assert.match(html, /<details class="programs"><summary>programs: 2 files, 2,300 bytes<\/summary>/);
+  assert.match(html, /<dt>MODULES\/PADMAN\.IRX<\/dt><dd>300 bytes, r3000, code 100, data 100, linking 100<\/dd>/);
+  assert.doesNotMatch(html, /n\/a/i);
+});
+
+test('a cartridge shows the five bars with no disc rows, and an empty bucket reads 100.00% of 0', () => {
+  const [eu] = parseProgress(progress, ['eu']);
+  const rows = specRows(eu);
+  assert.deepEqual(rows.filter((r) => r[3]).map((r) => r[0]), ['rom', 'code', 'data', 'blobs', 'functions', 'linking']);
+  assert.deepEqual(rows.find(([k]) => k === 'blobs').slice(1, 2), ['0 / 0 bytes']);
+  assert.equal(progressText(rows.find(([k]) => k === 'blobs')[3]), '100.00%');
+  const html = specHtml(eu) + stagesHtml(eu);
+  assert.doesNotMatch(html, /n\/a|<details|disc/i);
+});
+
+test('the all versions line reads a disc through the same checks', () => {
+  assert.deepEqual(allProgress(progressDisc), { done: 1134, reach: 1134, total: 2352000 });
+});
+
+test('a disc that does not add up, or lacks a whole disc field, is refused', () => {
+  const cart = progressDisc.carts[0];
+  const bad = (change) => () => parseProgress({ ...progressDisc, carts: [{ ...cart, ...change }] }, ['us']);
+  const [first, second] = cart.programs;
+  assert.throws(bad({ container: undefined }), /container is missing/);
+  assert.throws(bad({ container: { ...cart.container, total: 2348501 } }), /parts are over rom_size/);
+  assert.throws(bad({ container: { ...cart.container, total: 2348499 } }), /do not fill the disc/);
+  assert.throws(bad({ disc: undefined }), /disc is missing/);
+  assert.throws(bad({ disc: { ...cart.disc, sectors: 999 } }), /sectors are not rom_size/);
+  assert.throws(bad({ disc: { ...cart.disc, media: '' } }), /disc\.media is not text/);
+  assert.throws(bad({ programs: [] }), /programs is missing/);
+  assert.throws(bad({ programs: [{ ...first, size: 1999 }, second] }), /does not add up to its size/);
+  assert.throws(bad({ programs: [first] }), /do not add up to code and data/);
+  assert.throws(bad({ container: { ...cart.container, kinds: undefined } }), /container\.kinds is missing/);
+  assert.throws(bad({ container: { ...cart.container, kinds: { filler: 1 } } }), /kinds do not add up to image/);
+  assert.throws(bad({ container: { ...cart.container, alignment: { code: 0, data: 0 } } }), /does not add up to its total/);
+});
+
+test('a cartridge without its container bytes is refused', () => {
+  assert.throws(() => parseProgress({ ...progress, carts: [{ ...progress.carts[1], container: undefined }] }, ['us']), /container is missing/);
 });
 
 test('a cart with no kind is still an N64 cartridge and its header rows are unchanged', () => {
@@ -404,7 +458,7 @@ test('decompStages declares the four standardized phases starting with Blobs and
   assert.deepEqual(
     decompStages(two).map((s) => [s.id, s.state, s.detail]),
     [
-      ['blobs', 'done', 'n/a'],
+      ['blobs', 'done', '100.00 %'],
       ['map', 'done', '3 fns'],
       ['data', 'done', '100.00 %'],
       ['code', 'active', '66.66 %'],

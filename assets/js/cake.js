@@ -5,7 +5,7 @@
 //                     data:{exact,fuzzy,total,packed:{exact,total}}, packed_rom:{exact,fuzzy,total},
 //                     blobs:{decoded,estimate,total}, functions:{exact,fuzzy,total},
 //                     header:{bytes, pi:{release,page_size,pulse_width,latency}, clock_rate, entry_point, release,
-//                     crc1, crc2, name, game_id, country, version}}]}
+//                     crc1, crc2, name, game_id, country, version}, container:{total}}]}
 //                   Every field is required. The repo READMEs are written from the same file, and every number, percent
 //                   and bar here follows their rules: exact counts as done, fuzzy is shown after it, percents are cut
 //                   (never rounded) at two decimals. A disc names its cartridge in `id`, a cartridge in `cartridge_id`.
@@ -14,9 +14,19 @@
 //                   count as code and data, but sums over the ROM leave them out. `packed_rom` is the ROM bytes of the
 //                   compressed blocks, credited in the proportion of their unpacked bytes that match.
 //                   The parts (header block, unpacked code and data, compressed blocks, blobs) never add up to more than
-//                   rom_size; what they leave is simply not covered. A disc cart has "kind":"disc" and header {kind:"elf", bytes, entry_point, name,
-//                   game_id, country, release, sections, segments}; its rom_size is the program's byte size. `header` is the header block's byte count (cartridge header and boot code)
-//                   and the parsed cartridge header fields, never bytes.
+//                   rom_size; what they leave is simply not covered. `header` is the header block's byte count (cartridge header and
+//                   boot code) and the parsed cartridge header fields, never bytes.
+//                   `container.total` is the format and linker bytes, shown as the linking bar. It is not a part of the
+//                   breakdown. Code, data, compressed blocks, blobs and container never add up to more than rom_size.
+//                   A disc cart has "kind":"disc" and header {kind:"elf", bytes, entry_point, name, game_id, country, release,
+//                   sections, segments}. Its rom_size is the whole disc, which code, data, compressed blocks, blobs and
+//                   container fill exactly. It also carries
+//                     disc:{media, sector, sectors}, sector times sectors being rom_size,
+//                     programs:[{path, processor, size, code, data, container}], each adding up to its size, their code and
+//                     data to the cart's,
+//                     container:{total, image, alignment:{code,data}, slack:{code,data}, kinds:{<name>: bytes}}, the kinds
+//                     adding up to image, and image, alignment and slack to total.
+//                   An empty bucket (0 of 0) reads 100.00%: nothing is left to match.
 //   docs/map-<version>.json   {schema:1, version, rom_size, fns:[[name, rom, size, percent, path, line]],
 //                   blobs:[[name, rom, size, kind]], spans:{data:[[from,to]], platform:[[from,to]]}}
 //                   one per version, fetched when its tab is first shown.
@@ -77,9 +87,9 @@ const dataBucket = (row) => {
   return { ...out, packed };
 };
 
-// The percent the READMEs print: cut at two decimals, never rounded up; nothing of nothing is 0.
+// The percent the READMEs print: cut at two decimals, never rounded up; nothing of nothing is 100, as nothing is left.
 export function floorPct(part, total) {
-  return total ? Math.floor((10000 * part) / total) / 100 : 0;
+  return total ? Math.floor((10000 * part) / total) / 100 : 100;
 }
 
 // "7.50% (~14.78%)": the exact share, then the share with fuzzy when it differs.
@@ -118,9 +128,51 @@ export function romProgress(cart) {
   return { done, reach: done + romCode(cart.code).fuzzy + cart.data.fuzzy + cart.packedRom.fuzzy + cart.blobs.estimate, total: cart.romSize };
 }
 
+const named = (value, what) => {
+  if (typeof value !== 'string' || !value) throw new TypeError(`progress.json: ${what} is not text`);
+  return value;
+};
+const object = (value, what) => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(`progress.json: ${what} is missing`);
+  return value;
+};
+const sum = (values) => values.reduce((a, b) => a + b, 0);
+
+// The whole disc fields of a disc cart: the disc itself, its programs and the container split by kind.
+function wholeDisc(cart, { romSize, code, data, container }) {
+  const what = `${cart.version}`;
+  const disc = object(cart.disc, `${what} disc`);
+  const media = named(disc.media, `${what} disc.media`);
+  const sector = whole(disc.sector, `${what} disc.sector`);
+  const sectors = whole(disc.sectors, `${what} disc.sectors`);
+  if (sector * sectors !== romSize) throw new TypeError(`progress.json: ${what} disc sectors are not rom_size`);
+  if (!Array.isArray(cart.programs) || !cart.programs.length) throw new TypeError(`progress.json: ${what} programs is missing`);
+  const programs = cart.programs.map((row, i) => {
+    const at = `${what} programs[${i}]`;
+    const program = object(row, at);
+    const out = { path: named(program.path, `${at}.path`), processor: named(program.processor, `${at}.processor`) };
+    for (const key of ['size', 'code', 'data', 'container']) out[key] = whole(program[key], `${at}.${key}`);
+    if (out.code + out.data + out.container !== out.size) throw new TypeError(`progress.json: ${at} does not add up to its size`);
+    return out;
+  });
+  if (sum(programs.map((p) => p.code)) !== code.total || sum(programs.map((p) => p.data)) !== data.total) throw new TypeError(`progress.json: ${what} programs do not add up to code and data`);
+  const split = cart.container;
+  const image = whole(split.image, `${what} container.image`);
+  const kinds = Object.entries(object(split.kinds, `${what} container.kinds`)).map(([name, value]) => [name, whole(value, `${what} container.kinds.${name}`)]);
+  const padding = (name) => {
+    const row = object(split[name], `${what} container.${name}`);
+    return whole(row.code, `${what} container.${name}.code`) + whole(row.data, `${what} container.${name}.data`);
+  };
+  const alignment = padding('alignment');
+  const slack = padding('slack');
+  if (sum(kinds.map(([, value]) => value)) !== image) throw new TypeError(`progress.json: ${what} container.kinds do not add up to image`);
+  if (image + alignment + slack !== container) throw new TypeError(`progress.json: ${what} container does not add up to its total`);
+  return { disc: { media, sector, sectors }, programs, kinds, alignment, slack };
+}
+
 // The carts of progress.json by version code, checked, for the versions the page lists. The ROM's parts must fit in it:
-// header block + unpacked code and data + compressed blocks + blobs never exceed rom_size, and decoded and estimated
-// blobs together never exceed their total.
+// header block + unpacked code and data + compressed blocks + blobs never exceed rom_size, nor do code, data, blocks,
+// blobs and container, and decoded and estimated blobs together never exceed their total. A disc is filled exactly.
 export function parseProgress(progress, versions) {
   if (!progress || progress.schema !== 2 || !Array.isArray(progress.carts)) throw new TypeError('progress.json is not schema 2');
   const byVersion = new Map();
@@ -138,7 +190,13 @@ export function parseProgress(progress, versions) {
     const head = cart.kind === 'disc' ? elfHeader(cart.header, cart.version) : header(cart.header, cart.version);
     if (decoded + estimate > total) throw new TypeError(`progress.json: ${cart.version} blobs decoded and estimate are over total`);
     if (romCode(code).total + romData(data).total + packedRom.total + total + head.bytes > romSize) throw new TypeError(`progress.json: ${cart.version} parts are over rom_size`);
+    const container = whole(object(cart.container, `${cart.version} container`).total, `${cart.version} container.total`);
+    const held = romCode(code).total + romData(data).total + packedRom.total + total + container;
+    if (held > romSize) throw new TypeError(`progress.json: ${cart.version} parts are over rom_size`);
+    if (cart.kind === 'disc' && held !== romSize) throw new TypeError(`progress.json: ${cart.version} parts do not fill the disc`);
     byVersion.set(cart.version, {
+      ...(cart.kind === 'disc' ? wholeDisc(cart, { romSize, code, data, container }) : {}),
+      container,
       version: String(cart.version),
       id: cartName(cart),
       romSize,
@@ -221,29 +279,42 @@ function header(row, version) {
   };
 }
 
-// The numbers of one version, as its README counts them: the ROM first (exact, decoded, block credit and the header
-// block, of its size), its parts under it (depth 1, the last one marked) and then the functions. What the parts do not cover is not a
-// row. Every row but the header's carries the progress its percent and bar show.
+// The numbers of one version: a disc's size first, then the ROM or disc (exact, decoded, block credit and the header
+// block, of its size), its parts under it (depth 1, the last one marked), the functions and the linking bytes, which a
+// disc splits by kind. What the parts do not cover is not a row. A row with a progress draws its percent and bar.
 export function specRows(cart) {
   const bytes = (value) => `${n(value)} bytes`;
   const row = (name, progress, depth, unit = bytes) => [name, `${n(progress.done)} / ${unit(progress.total)}`, depth, progress];
+  const { disc } = cart;
+  const split = disc ? [...cart.kinds, ...[['alignment', cart.alignment], ['slack', cart.slack]].filter(([, value]) => value > 0)] : [];
   return [
-    row('rom', romProgress(cart), 0),
+    ...(disc ? [['disc size', `${bytes(cart.romSize)} (${disc.media}, ${n(disc.sectors)} sectors of ${n(disc.sector)})`, 0, null]] : []),
+    row(disc ? 'disc' : 'rom', romProgress(cart), 0),
     ['header', bytes(cart.header.bytes), 1, null],
     row('code', counted(cart.code), 1),
     row('data', counted(cart.data), 1),
     ...(cart.packedRom.total > 0 ? [row('packed', counted(cart.packedRom), 1)] : []),
     row('blobs', blobsProgress(cart.blobs), 2),
     row('functions', counted(cart.functions), 0, n),
+    row('linking', { done: cart.container, reach: cart.container, total: cart.romSize }, 0),
+    ...split.map(([name, value], i) => [name, bytes(value), i === split.length - 1 ? 2 : 1, null]),
   ];
 }
 
+const specList = (rows) => `<dl class="spec">${rows.map(([k, v, depth, progress]) => {
+  const extra = progress ? ` <span class="share">${progressText(progress)}</span>${meterHtml(progress)}` : '';
+  return `<div${depth ? ` class="branch${depth > 1 ? ' last' : ''}"` : ''}><dt>${e(k)}</dt><dd>${e(v)}${extra}</dd></div>`;
+}).join('')}</dl>`;
+
+// A disc's program files, one row each, folded under their count. A cartridge has none.
+function programsHtml({ programs }) {
+  if (!programs) return '';
+  const rows = programs.map((p) => [p.path, `${n(p.size)} bytes, ${p.processor}, code ${n(p.code)}, data ${n(p.data)}, linking ${n(p.container)}`, 0, null]);
+  return `<details class="programs"><summary>programs: ${n(programs.length)} files, ${n(sum(programs.map((p) => p.size)))} bytes</summary>${specList(rows)}</details>`;
+}
+
 export function specHtml(cart) {
-  const rows = specRows(cart).map(([k, v, depth, progress]) => {
-    const extra = progress ? ` <span class="share">${progressText(progress)}</span>${meterHtml(progress)}` : '';
-    return `<div${depth ? ` class="branch${depth > 1 ? ' last' : ''}"` : ''}><dt>${k}</dt><dd>${e(v)}${extra}</dd></div>`;
-  }).join('');
-  return `<dl class="spec">${rows}</dl>`;
+  return specList(specRows(cart)) + programsHtml(cart);
 }
 
 // Standardized four-stage decompilation phases: Blobs, Map, Data, Code.
@@ -270,9 +341,9 @@ export function decompStages(cart) {
     code: mapDone && codeDone,
   };
   const detailById = {
-    blobs: cart.blobs.total ? exactShare(cart.blobs.decoded, cart.blobs.total) : 'n/a',
+    blobs: exactShare(cart.blobs.decoded, cart.blobs.total),
     map: `${n(cart.functions.total)} fns`,
-    data: cart.data.total ? exactShare(cart.data.exact, cart.data.total) : 'n/a',
+    data: exactShare(cart.data.exact, cart.data.total),
     code: exactShare(cart.code.exact, cart.code.total),
   };
   let activeAssigned = false;

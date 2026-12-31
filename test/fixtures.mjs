@@ -22,12 +22,12 @@ export const progress = {
     {
       id: 'NXXP', cartridge_id: 'NUS-NXXP-0', version: 'eu', rom_size: 65536,
       code: code(256, 0, 256), data: data(0, 0, 0), packed_rom: bytes(0, 0, 0), functions: bytes(1, 0, 1),
-      blobs: { decoded: 0, estimate: 0, total: 0 }, header: header(4096, 'NXXP', 0),
+      blobs: { decoded: 0, estimate: 0, total: 0 }, header: header(4096, 'NXXP', 0), container: { total: 4096 },
     },
     {
       id: 'NXXE', cartridge_id: 'NUS-NXXE-1', version: 'us', rom_size: 131072,
       code: code(256, 128, 832), data: data(256, 0, 256), packed_rom: bytes(0, 0, 0), functions: bytes(2, 1, 3),
-      blobs: { decoded: 4096, estimate: 0, total: 6208 }, header: header(4096, 'NXXE', 1),
+      blobs: { decoded: 4096, estimate: 0, total: 6208 }, header: header(4096, 'NXXE', 1), container: { total: 2048 },
     },
   ],
 };
@@ -66,7 +66,7 @@ export const progressTwo = {
     {
       id: 'NBTE', cartridge_id: 'NUS-NBTE-0', version: 'us', rom_size: 65536,
       code: code(128, 0, 192), data: data(64, 0, 64), packed_rom: bytes(0, 0, 0), functions: bytes(2, 0, 3),
-      blobs: { decoded: 0, estimate: 0, total: 0 }, header: header(4096, 'NBTE', 0),
+      blobs: { decoded: 0, estimate: 0, total: 0 }, header: header(4096, 'NBTE', 0), container: { total: 4096 },
     },
   ],
 };
@@ -80,14 +80,21 @@ export const mapTwo = {
   spans: { data: [[0x1200, 0x1240]], platform: [[0, 0x1000]] },
 };
 
-// A disc: the program (ELF) of SLUS-20090 as the one cart, header fields of an ELF and no pi, crc or clock rate.
+// A whole disc as the one cart: ELF header fields and no pi, crc or clock rate, two programs, and code, data, blobs and
+// container adding up to its 1,000 sectors of 2,352 bytes.
 export const progressDisc = {
   schema: 2,
   carts: [
     {
-      id: 'SLUS-20090', version: 'us', kind: 'disc', rom_size: 2606981,
+      id: 'SLUS-20090', version: 'us', kind: 'disc', rom_size: 2352000,
       code: code(100, 0, 1000), data: data(10, 0, 500), packed_rom: bytes(0, 0, 0), functions: bytes(2, 0, 20),
       blobs: { decoded: 0, estimate: 0, total: 2000 },
+      disc: { media: 'cd', sector: 2352, sectors: 1000 },
+      programs: [
+        { path: 'SLUS_200.90', processor: 'r5900', size: 2000, code: 900, data: 400, container: 700 },
+        { path: 'MODULES/PADMAN.IRX', processor: 'r3000', size: 300, code: 100, data: 100, container: 100 },
+      ],
+      container: { total: 2348500, image: 2348400, alignment: { code: 100, data: 0 }, slack: { code: 0, data: 0 }, kinds: { filler: 2000000, programs: 348400 } },
       header: { kind: 'elf', bytes: 1024, entry_point: 0x100008, name: 'TIMESPLITTERS', game_id: 'SLUS-20090', country: 'North America', release: '2.00', sections: 40, segments: 3 },
     },
   ],
