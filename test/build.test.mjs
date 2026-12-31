@@ -13,6 +13,7 @@ const site = {
   resume: { drive: 'R1', updated: '2021-09-08' },
   projects: [{ group: 'tools', items: [{ name: 'thing', repo: 'Org/thing', license: 'MIT', text: 'see the [cake unbake](/attic/cake-unbake/) pages' }] }],
   support: [{ label: 'one', href: 'https://pay.test/one' }, { label: 'two', href: null }],
+  redirects: { donate: 'https://pay.test/tip?a=1&b=2' },
 };
 const page = (title = 't') => ({ data: { title }, body: 'Body' });
 const post = (d, slug, tags) =>
@@ -101,10 +102,23 @@ test('support lists bare links only, a null href as an unlinked placeholder, and
   assert.throws(() => renderSite({ site: { ...site, support: [{ label: 'x' }] }, pages, archive: [], posts: [], cartridges: { one: 'NUS-NXXE-1' } }), /names no href/);
 });
 
+test('a redirect page refreshes to its site.json target, and a target that is not https or overwrites a page fails the build', () => {
+  const html = render().get('donate/index.html');
+  assert.match(html, /<meta http-equiv="refresh" content="0; url=https:\/\/pay\.test\/tip\?a=1&amp;b=2">/);
+  assert.match(html, /<a href="https:\/\/pay\.test\/tip\?a=1&amp;b=2">support this project<\/a>/);
+  const pages = { home: page(), contact: page(), privacy: page(), support: page(), 404: page(), 'cake-unbake': page() };
+  const build = (redirects) => () => renderSite({ site: { ...site, redirects }, pages, archive: [], posts: [], cartridges: { one: 'NUS-NXXE-1' } });
+  assert.throws(build({ donate: 'http://pay.test/' }), /needs an https URL/);
+  assert.throws(build({ donate: null }), /needs an https URL/);
+  assert.throws(build({ '../x': 'https://pay.test/' }), /single lowercase path segment/);
+  assert.throws(build({ support: 'https://pay.test/' }), /would overwrite support\/index\.html/);
+});
+
 test('the real support page offers exactly four ways, never says donate or names a fee, and the attic lists only public projects', async () => {
   const real = JSON.parse(await readFile(join(ROOT, 'site.json'), 'utf8'));
   assert.deepEqual(real.support.map((way) => way.label), ['ko-fi', 'github sponsors', 'liberapay', 'paypal']);
   assert.equal(real.support[0].href, 'https://ko-fi.com/moalawi');
+  assert.deepEqual(real.redirects, { donate: 'https://ko-fi.com/moalawi' });
   const text = await readFile(join(ROOT, 'content', 'support.md'), 'utf8');
   assert.match(text, /^title: support this project$/m);
   assert.ok(!/donat|\bfees?\b|%/i.test(text + JSON.stringify(real.support)));

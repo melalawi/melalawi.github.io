@@ -130,6 +130,30 @@ function supportRow({ label, href }) {
   return `<li>${href === null ? `<a class="pending" aria-disabled="true">${escapeHtml(label)}</a>` : `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`}</li>`;
 }
 
+// A short address that sends the visitor on. GitHub Pages serves static files only and cannot answer 302, so the page answers
+// 200 and refreshes to the target at once. Targets are read from site.json, so one is swapped there.
+function redirectPage([from, to]) {
+  if (!/^[a-z0-9-]+$/.test(from)) throw new Error(`site.json redirects "${from}" is not a single lowercase path segment`);
+  if (typeof to !== 'string' || !URL.canParse(to) || new URL(to).protocol !== 'https:') {
+    throw new Error(`site.json redirects "${from}" needs an https URL`);
+  }
+  const href = escapeHtml(new URL(to).href);
+  return [`${from}/index.html`, `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta http-equiv="refresh" content="0; url=${href}">
+<title>support this project</title>
+<link rel="canonical" href="${href}">
+</head>
+<body>
+<p><a href="${href}">support this project</a></p>
+</body>
+</html>
+`];
+}
+
 // The index beside every page: the site entries in fixed order (the title links home), each with its own sections nested under it.
 function siteIndex({ site, cartridges }) {
   return [
@@ -231,6 +255,10 @@ ${years || postList([])}
   out.set('privacy/index.html', page('/privacy', pages.privacy.data.title, article(pages.privacy)));
 
   out.set('404.html', page('/404', pages['404'].data.title, article(pages['404'])));
+  for (const [path, html] of Object.entries(site.redirects).map(redirectPage)) {
+    if (out.has(path)) throw new Error(`site.json redirects would overwrite ${path}`);
+    out.set(path, html);
+  }
   return out;
 }
 

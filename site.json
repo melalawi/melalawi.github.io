@@ -68,6 +68,9 @@
     { "label": "liberapay", "href": null },
     { "label": "paypal", "href": null }
   ],
+  "redirects": {
+    "donate": "https://ko-fi.com/moalawi"
+  },
   "resume": {
     "drive": "1L1TUCZBAtHqIHeMF9thk8V1ES6_N6MaT",
     "updated": "2021-09-08"

@@ -25,6 +25,7 @@ The build writes `dist/`. The dev server binds every interface on port 4380 or t
 - Pages live in `content/`.
 - Archive entries are one file each in `content/archive/`.
 - Site facts, the ROM repos, the attic's projects, the support links and the Cloudflare Web Analytics token are in `site.json`. A support `href` of `null` is an account not opened yet and renders unlinked.
+- `redirects` in `site.json`: `/donate/` answers 200 and refreshes to that https address (Pages has no 302).
 - Type is two system faces, so the site loads no web fonts: the index on the left is the console monospace with kebab-case labels (blog posts by date), nested one level (a section's own pages show only while you are in it), and the page beside it is the reader's book serif.
 
 ## cake unbake
