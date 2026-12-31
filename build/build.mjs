@@ -115,10 +115,10 @@ function archiveEntry({ data }) {
   return `<li><img class="icon" src="${escapeHtml(data.icon)}" alt="" width="20" height="20"><span><strong>${escapeHtml(data.title)}</strong><span class="note">${escapeHtml(data.years)}${links ? `, ${links}` : ''}</span></span></li>`;
 }
 
-// One attic group: its heading over a ruled list of projects, each with its text and repo link.
+// One attic group: its heading over a ruled list of projects, each name linked to its repo, then its text.
 function projectGroup({ group, items }) {
   const rows = items.map(
-    ({ name, repo, text }) => `<li><strong>${escapeHtml(name)}</strong><div><p>${marked.parseInline(text)}</p><p class="meta"><a href="https://github.com/${escapeHtml(repo)}">${escapeHtml(repo)}</a></p></div></li>`,
+    ({ name, repo, text }) => `<li><strong><a href="https://github.com/${escapeHtml(repo)}">${escapeHtml(name)}</a></strong><div><p>${marked.parseInline(text)}</p></div></li>`,
   );
   return `<section><h2 id="${slugify(group)}">${escapeHtml(group)}</h2>
 <ul class="ledger">${rows.join('\n')}</ul></section>`;

@@ -132,10 +132,12 @@ test('the real support page offers exactly four ways, never says donate or names
   assert.ok(!JSON.stringify(real.projects).includes('with physics, animation and networking as plugins'));
 });
 
-test('attic groups the projects with a bare repo link and no footer; the archive lists compact entries', () => {
+test('attic groups the projects with names linked to their repos and no footer; the archive lists compact entries', () => {
   const out = render();
   const attic = out.get('attic/index.html').split('<main')[1];
-  assert.match(attic, /<section><h2 id="tools">tools<\/h2>\n<ul class="ledger"><li><strong>thing<\/strong><div><p>see the <a href="\/attic\/cake-unbake\/">cake unbake<\/a> pages<\/p><p class="meta"><a href="https:\/\/github\.com\/Org\/thing">Org\/thing<\/a><\/p><\/div><\/li><\/ul><\/section>/);
+  assert.match(attic, /<section><h2 id="tools">tools<\/h2>\n<ul class="ledger"><li><strong><a href="https:\/\/github\.com\/Org\/thing">thing<\/a><\/strong><div><p>see the <a href="\/attic\/cake-unbake\/">cake unbake<\/a> pages<\/p><\/div><\/li><\/ul><\/section>/);
+  assert.ok(!attic.includes('class="meta"'));
+  assert.ok(!attic.includes('>Org/thing<'));
   assert.ok(!/ledger-foot|older things are in the|if you want to help out/.test(attic));
   const side = out.get('attic/index.html').split('<main')[0];
   assert.ok(side.indexOf('>cake unbake<') < side.indexOf('>archive<'));
@@ -189,7 +191,7 @@ test('titles, headings, index entries, buttons and labels are lowercase', () => 
       ...[...nav.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].filter((m) => !/^\/blog\/\d/.test(m[1])).map((m) => m[2]),
       ...[...html.matchAll(/<label[^>]*><span>([^<]+)<\/span>/g)].map((m) => m[1]),
       ...[...html.matchAll(/class="button"[^>]*>([^<]+)</g)].map((m) => m[1]),
-      ...[...html.matchAll(/<strong>([^<]+)<\/strong>/g)].map((m) => m[1]),
+      ...[...html.matchAll(/<strong>(?:<a [^>]*>)?([^<]+)(?:<\/a>)?<\/strong>/g)].map((m) => m[1]),
     ];
     assert.ok(texts.length > 5, path);
     for (const text of texts) {

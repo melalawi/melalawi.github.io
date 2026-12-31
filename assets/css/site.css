@@ -379,10 +379,12 @@ a {
   min-width: 0;
 }
 
-.ledger .meta {
-  font-family: var(--font-family-mono);
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
+.ledger strong a {
+  text-decoration: none;
+}
+
+.ledger strong a:hover {
+  color: var(--color-accent-press);
 }
 
 .links-only li {
