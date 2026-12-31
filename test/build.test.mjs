@@ -25,6 +25,8 @@ const render = (posts = ['2026-01-04', '2026-01-03'].map((d, i) => post(d, `p${i
   const pages = { home: page(), contact: page(), privacy: page(), support: page('support this project'), 404: page(), 'cake-unbake': cake };
   return renderSite({ site, pages, archive, posts, cartridges: { one: 'NUS-NXXE-1' } });
 };
+// The pages that wear the site layout: every HTML file but the bare redirect pages.
+const sitePages = (out) => [...out].filter(([path]) => path.endsWith('.html') && !Object.keys(site.redirects).some((from) => path === `${from}/index.html`));
 
 test('unlisted posts render by direct URL only and request noindex', () => {
   const draft = { ...post('2026-12-11', 'draft', 'x'), unlisted: true };
@@ -37,9 +39,7 @@ test('unlisted posts render by direct URL only and request noindex', () => {
     assert.ok(out.get(path).includes(listed.url), path);
     assert.doesNotMatch(out.get(path), /draft|y2026/, path);
   }
-  for (const [path, html] of out) {
-    if (path.endsWith('.html')) assert.doesNotMatch(html.split('<nav')[1].split('</nav>')[0], /draft/, path);
-  }
+  for (const [path, html] of sitePages(out)) assert.doesNotMatch(html.split('<nav')[1].split('</nav>')[0], /draft/, path);
 });
 
 test('renderSite writes every page and the feed, and no old routes or tag pages', () => {
@@ -150,9 +150,7 @@ test('analyticsBeacon renders the Cloudflare beacon only when a token is set, an
   );
   const pages = { home: page(), contact: page(), privacy: page(), support: page(), 404: page(), 'cake-unbake': page() };
   const out = renderSite({ site: { ...site, analytics: { cloudflare: 'abc' } }, pages, archive: [], posts: [], cartridges: { one: 'NUS-NXXE-1' } });
-  for (const [path, html] of out) {
-    if (path.endsWith('.html')) assert.match(html, /data-cf-beacon="\{&quot;token&quot;:&quot;abc&quot;\}"><\/script>\n<\/body>/, path);
-  }
+  for (const [path, html] of sitePages(out)) assert.match(html, /data-cf-beacon="\{&quot;token&quot;:&quot;abc&quot;\}"><\/script>\n<\/body>/, path);
   assert.ok(!render().get('index.html').includes('cloudflareinsights'));
 });
 
@@ -179,8 +177,8 @@ test('bookIndex keeps entry order and each entry\'s section order', () => {
 // Cart IDs and proper nouns stay as data; every other title, heading, index entry, option and label is lowercase.
 const KEEP = /NUS-[A-Z0-9-]+|\b(?:AWS|Vancouver|C|N64|ROMs|Ext|B|KiB)\b/g;
 test('titles, headings, index entries, buttons and labels are lowercase', () => {
-  for (const [path, html] of render()) {
-    if (!path.endsWith('.html') || /^blog\/\d/.test(path)) continue;
+  for (const [path, html] of sitePages(render())) {
+    if (/^blog\/\d/.test(path)) continue;
     const nav = html.split('<ul class="entries">')[1].split('</nav>')[0];
     const texts = [
       ...[...html.matchAll(/<(title|h1|h2|button|figcaption|th|dt)[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => m[2]),
@@ -238,8 +236,7 @@ test('the site title ends in an underscore cursor and loads no web font', () => 
 
 test('resume and contact open in dialogs on every page and no about page exists or is linked', () => {
   const out = render();
-  for (const [path, html] of out) {
-    if (!path.endsWith('.html')) continue;
+  for (const [path, html] of sitePages(out)) {
     assert.ok(!html.includes('href="/about/'), path);
     assert.match(html, /<a href="https:\/\/drive\.google\.com\/file\/d\/R1\/view" data-modal="resume">resume<\/a>/, path);
     assert.match(html, /<dialog class="modal" id="contact" aria-labelledby="contact-title">[\s\S]*name="email"/, path);
