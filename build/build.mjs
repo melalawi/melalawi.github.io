@@ -115,10 +115,10 @@ function archiveEntry({ data }) {
   return `<li><img class="icon" src="${escapeHtml(data.icon)}" alt="" width="20" height="20"><span><strong>${escapeHtml(data.title)}</strong><span class="note">${escapeHtml(data.years)}${links ? `, ${links}` : ''}</span></span></li>`;
 }
 
-// One attic group: its heading over a ruled list of projects, each with its text, repo link and license.
+// One attic group: its heading over a ruled list of projects, each with its text and repo link.
 function projectGroup({ group, items }) {
   const rows = items.map(
-    ({ name, repo, license, text }) => `<li><strong>${escapeHtml(name)}</strong><div><p>${marked.parseInline(text)}</p><p class="meta"><a href="https://github.com/${escapeHtml(repo)}">${escapeHtml(repo)}</a>, ${escapeHtml(license)}</p></div></li>`,
+    ({ name, repo, text }) => `<li><strong>${escapeHtml(name)}</strong><div><p>${marked.parseInline(text)}</p><p class="meta"><a href="https://github.com/${escapeHtml(repo)}">${escapeHtml(repo)}</a></p></div></li>`,
   );
   return `<section><h2 id="${slugify(group)}">${escapeHtml(group)}</h2>
 <ul class="ledger">${rows.join('\n')}</ul></section>`;
@@ -213,8 +213,7 @@ ${romSection(game, cartridges[game.id])}
   out.set(
     'attic/index.html',
     page('/attic/', 'attic', `${heading('my passion projects')}
-${site.projects.map(projectGroup).join('\n')}
-<p class="ledger-foot">older things are in the <a href="/attic/archive/">archive</a>, and there is a <a href="/support/">support</a> page if you want to help out.</p>`),
+${site.projects.map(projectGroup).join('\n')}`),
   );
   out.set(
     'support/index.html',

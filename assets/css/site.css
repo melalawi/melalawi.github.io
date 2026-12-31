@@ -395,12 +395,6 @@ a {
   text-decoration: none;
 }
 
-.ledger-foot {
-  max-width: var(--measure);
-  font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
-}
-
 .project-progress {
   display: flex;
   flex-direction: column;

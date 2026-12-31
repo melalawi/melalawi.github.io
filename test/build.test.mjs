@@ -11,7 +11,7 @@ const site = {
   title: 'site', handle: 'me', url: 'https://example.test', tagline: 't', links: [], games,
   contact: { action: 'https://forms.example/x', next: '/thanks', subject: 'Hi', button: 'send' },
   resume: { drive: 'R1', updated: '2021-09-08' },
-  projects: [{ group: 'tools', items: [{ name: 'thing', repo: 'Org/thing', license: 'MIT', text: 'see the [cake unbake](/attic/cake-unbake/) pages' }] }],
+  projects: [{ group: 'tools', items: [{ name: 'thing', repo: 'Org/thing',text: 'see the [cake unbake](/attic/cake-unbake/) pages' }] }],
   support: [{ label: 'one', href: 'https://pay.test/one' }, { label: 'two', href: null }],
   redirects: { donate: 'https://pay.test/tip?a=1&b=2' },
 };
@@ -123,16 +123,20 @@ test('the real support page offers exactly four ways, never says donate or names
   assert.match(text, /^title: support this project$/m);
   assert.ok(!/donat|\bfees?\b|%/i.test(text + JSON.stringify(real.support)));
   assert.deepEqual(
-    real.projects.flatMap((group) => group.items.map((item) => item.repo)),
-    ['MoAttic/MoTech', 'MoAttic/Shimmy', 'MoAttic/CakeUnbake', 'MoAttic/MonkeyWars', 'MoAttic/DutyFree2000'],
+    real.projects.map(({ group, items }) => [group, items.map((item) => item.repo)]),
+    [
+      ['tools', ['MoAttic/CakeUnbake', 'MoAttic/MoTech', 'MoAttic/Shimmy', 'MoAttic/MoA']],
+      ['restorations', ['MoAttic/MonkeyWars', 'MoAttic/DutyFree2000']],
+    ],
   );
+  assert.ok(!JSON.stringify(real.projects).includes('with physics, animation and networking as plugins'));
 });
 
-test('attic groups the projects with repo and license and links the archive and support; the archive lists compact entries', () => {
+test('attic groups the projects with a bare repo link and no footer; the archive lists compact entries', () => {
   const out = render();
   const attic = out.get('attic/index.html').split('<main')[1];
-  assert.match(attic, /<section><h2 id="tools">tools<\/h2>\n<ul class="ledger"><li><strong>thing<\/strong><div><p>see the <a href="\/attic\/cake-unbake\/">cake unbake<\/a> pages<\/p><p class="meta"><a href="https:\/\/github\.com\/Org\/thing">Org\/thing<\/a>, MIT<\/p><\/div><\/li><\/ul><\/section>/);
-  assert.match(attic, /<p class="ledger-foot">[^]*href="\/attic\/archive\/"[^]*href="\/support\/"/);
+  assert.match(attic, /<section><h2 id="tools">tools<\/h2>\n<ul class="ledger"><li><strong>thing<\/strong><div><p>see the <a href="\/attic\/cake-unbake\/">cake unbake<\/a> pages<\/p><p class="meta"><a href="https:\/\/github\.com\/Org\/thing">Org\/thing<\/a><\/p><\/div><\/li><\/ul><\/section>/);
+  assert.ok(!/ledger-foot|older things are in the|if you want to help out/.test(attic));
   const side = out.get('attic/index.html').split('<main')[0];
   assert.ok(side.indexOf('>cake unbake<') < side.indexOf('>archive<'));
   const archive = out.get('attic/archive/index.html');
