@@ -14,6 +14,7 @@ const site = {
   projects: [{ group: 'tools', items: [{ name: 'thing', repo: 'Org/thing',text: 'see the [cake unbake](/attic/cake-unbake/) pages' }] }],
   support: [{ label: 'one', href: 'https://pay.test/one' }, { label: 'two', href: null }],
   redirects: { donate: 'https://pay.test/tip?a=1&b=2' },
+  recomps: [],
 };
 const page = (title = 't') => ({ data: { title }, body: 'Body' });
 const post = (d, slug, tags) =>

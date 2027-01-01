@@ -7,6 +7,7 @@ import { groupByYear, parsePost, sortPosts, splitFrontMatter } from './blog.mjs'
 import { anchorHeadings, CLOSE, codeFigure, escapeHtml, footnotes, heading, layout, postList, slugify } from './html.mjs';
 import { highlightC } from '../assets/js/cake.js';
 import { cartridgeId, fetchText } from './cartridges.mjs';
+import { publishedRecomps, recompBody } from './recomp.mjs';
 import { rss } from './rss.mjs';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -209,6 +210,11 @@ ${romSection(game, cartridges[game.id])}
 </dialog>
 <script type="module" src="/js/map.js"></script>`),
     );
+  }
+  // Recomp pages are reached by their own address only: an index entry would change every other page.
+  for (const recomp of publishedRecomps(site.recomps)) {
+    const path = `/attic/recomp/${recomp.id}/`;
+    out.set(`${path.slice(1)}index.html`, page(path, recomp.id, recompBody(recomp)));
   }
   out.set(
     'attic/index.html',

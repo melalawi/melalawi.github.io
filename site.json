@@ -45,6 +45,10 @@
       "cartridge": "SLUS-20090"
     }
   ],
+  "recomps": [
+    { "id": "dutyfreerecomp", "publish": true, "stage": "A" },
+    { "id": "monkeywars", "publish": false }
+  ],
   "projects": [
     {
       "group": "tools",
