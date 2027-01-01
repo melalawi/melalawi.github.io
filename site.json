@@ -68,10 +68,10 @@
     }
   ],
   "support": [
+    { "label": "paypal", "href": "https://www.paypal.me/ostrichemu" },
     { "label": "ko-fi", "href": "https://ko-fi.com/moalawi" },
-    { "label": "github sponsors", "href": "https://github.com/sponsors/melalawi" },
-    { "label": "liberapay", "href": null },
-    { "label": "paypal", "href": null }
+    { "label": "liberapay", "href": "https://liberapay.com/moalawi/" },
+    { "label": "github sponsors", "href": "https://github.com/sponsors/melalawi" }
   ],
   "redirects": {
     "donate": "https://ko-fi.com/moalawi"

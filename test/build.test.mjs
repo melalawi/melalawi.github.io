@@ -117,8 +117,12 @@ test('a redirect page refreshes to its site.json target, and a target that is no
 
 test('the real support page offers exactly four ways, never says donate or names a fee, and the attic lists only public projects', async () => {
   const real = JSON.parse(await readFile(join(ROOT, 'site.json'), 'utf8'));
-  assert.deepEqual(real.support.map((way) => way.label), ['ko-fi', 'github sponsors', 'liberapay', 'paypal']);
-  assert.equal(real.support[0].href, 'https://ko-fi.com/moalawi');
+  assert.deepEqual(real.support.map((way) => [way.label, way.href]), [
+    ['paypal', 'https://www.paypal.me/ostrichemu'],
+    ['ko-fi', 'https://ko-fi.com/moalawi'],
+    ['liberapay', 'https://liberapay.com/moalawi/'],
+    ['github sponsors', 'https://github.com/sponsors/melalawi'],
+  ]);
   assert.deepEqual(real.redirects, { donate: 'https://ko-fi.com/moalawi' });
   const text = await readFile(join(ROOT, 'content', 'support.md'), 'utf8');
   assert.match(text, /^title: support this project$/m);
